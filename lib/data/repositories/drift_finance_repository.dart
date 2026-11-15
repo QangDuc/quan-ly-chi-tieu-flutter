@@ -1,0 +1,258 @@
+import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../domain/models/domain_models.dart';
+import '../../domain/repositories/finance_repository.dart';
+import '../../domain/services/finance_calculator.dart';
+import '../database/app_database.dart';
+
+class DriftFinanceRepository implements FinanceRepository {
+  final AppDatabase _db;
+
+  DriftFinanceRepository(this._db);
+
+  AccountModel _mapAccount(Account row) {
+    return AccountModel(
+      id: row.id,
+      name: row.name,
+      type: AccountType.fromValue(row.type),
+      initialBalance: row.initialBalance,
+      colorValue: row.colorValue,
+      iconCode: row.iconCode,
+      isArchived: row.isArchived,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      deletedAt: row.deletedAt,
+    );
+  }
+
+  CategoryModel _mapCategory(Category row) {
+    return CategoryModel(
+      id: row.id,
+      name: row.name,
+      type: CategoryType.fromValue(row.type),
+      colorValue: row.colorValue,
+      iconCode: row.iconCode,
+      isDefault: row.isDefault,
+      isArchived: row.isArchived,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      deletedAt: row.deletedAt,
+    );
+  }
+
+  TransactionModel _mapTransaction(Transaction row) {
+    return TransactionModel(
+      id: row.id,
+      type: TransactionType.fromValue(row.type),
+      amount: row.amount,
+      accountId: row.accountId,
+      toAccountId: row.toAccountId,
+      categoryId: row.categoryId,
+      transactionDate: row.transactionDate,
+      note: row.note,
+      recurringRuleId: row.recurringRuleId,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      deletedAt: row.deletedAt,
+    );
+  }
+
+  BudgetModel _mapBudget(Budget row) {
+    return BudgetModel(
+      id: row.id,
+      categoryId: row.categoryId,
+      amountLimit: row.amountLimit,
+      month: row.month,
+      year: row.year,
+      notified80: row.notified80,
+      notified100: row.notified100,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      deletedAt: row.deletedAt,
+    );
+  }
+
+  @override
+  Stream<List<AccountModel>> watchActiveAccounts() {
+    return _db.accountsDao.watchActiveAccounts().map(
+      (rows) => rows.map(_mapAccount).toList(),
+    );
+  }
+
+  @override
+  Future<List<AccountModel>> getActiveAccounts() async {
+    final rows = await _db.accountsDao.getActiveAccounts();
+    return rows.map(_mapAccount).toList();
+  }
+
+  @override
+  Future<void> saveAccount(AccountModel account) {
+    return _db.accountsDao.upsertAccount(
+      AccountsCompanion(
+        id: Value(account.id),
+        name: Value(account.name),
+        type: Value(account.type.value),
+        initialBalance: Value(account.initialBalance),
+        colorValue: Value(account.colorValue),
+        iconCode: Value(account.iconCode),
+        isArchived: Value(account.isArchived),
+        createdAt: Value(account.createdAt),
+        updatedAt: Value(account.updatedAt),
+        deletedAt: Value(account.deletedAt),
+      ),
+    );
+  }
+
+  @override
+  Future<void> deleteOrArchiveAccount(String accountId, {DateTime? now}) {
+    return _db.accountsDao.softDeleteOrArchiveAccount(
+      accountId,
+      now ?? DateTime.now(),
+    );
+  }
+
+  @override
+  Stream<List<CategoryModel>> watchActiveCategories({CategoryType? type}) {
+    return _db.categoriesDao
+        .watchActiveCategories(type: type?.value)
+        .map((rows) => rows.map(_mapCategory).toList());
+  }
+
+  @override
+  Future<List<CategoryModel>> getActiveCategories({CategoryType? type}) async {
+    final rows = await _db.categoriesDao.getActiveCategories(type: type?.value);
+    return rows.map(_mapCategory).toList();
+  }
+
+  @override
+  Future<void> saveCategory(CategoryModel category) {
+    return _db.categoriesDao.upsertCategory(
+      CategoriesCompanion(
+        id: Value(category.id),
+        name: Value(category.name),
+        type: Value(category.type.value),
+        colorValue: Value(category.colorValue),
+        iconCode: Value(category.iconCode),
+        isDefault: Value(category.isDefault),
+        isArchived: Value(category.isArchived),
+        createdAt: Value(category.createdAt),
+        updatedAt: Value(category.updatedAt),
+        deletedAt: Value(category.deletedAt),
+      ),
+    );
+  }
+
+  @override
+  Future<void> deleteOrArchiveCategory(String categoryId, {DateTime? now}) {
+    return _db.categoriesDao.softDeleteOrArchiveCategory(
+      categoryId,
+      now ?? DateTime.now(),
+    );
+  }
+
+  @override
+  Stream<List<TransactionModel>> watchActiveTransactions() {
+    return _db.transactionsDao.watchActiveTransactions().map(
+      (rows) => rows.map(_mapTransaction).toList(),
+    );
+  }
+
+  @override
+  Future<List<TransactionModel>> getActiveTransactions() async {
+    final rows = await _db.transactionsDao.getActiveTransactions();
+    return rows.map(_mapTransaction).toList();
+  }
+
+  @override
+  Future<void> saveTransaction(TransactionModel transaction) async {
+    final error = FinanceCalculator.validateTransaction(
+      type: transaction.type,
+      amount: transaction.amount,
+      accountId: transaction.accountId,
+      toAccountId: transaction.toAccountId,
+      categoryId: transaction.categoryId,
+      transactionDate: transaction.transactionDate,
+    );
+    if (error != null) {
+      throw ArgumentError(error);
+    }
+
+    await _db.transactionsDao.upsertTransaction(
+      TransactionsCompanion(
+        id: Value(transaction.id),
+        type: Value(transaction.type.value),
+        amount: Value(transaction.amount),
+        accountId: Value(transaction.accountId),
+        toAccountId: Value(transaction.toAccountId),
+        categoryId: Value(transaction.categoryId),
+        transactionDate: Value(transaction.transactionDate),
+        note: Value(transaction.note),
+        recurringRuleId: Value(transaction.recurringRuleId),
+        createdAt: Value(transaction.createdAt),
+        updatedAt: Value(transaction.updatedAt),
+        deletedAt: Value(transaction.deletedAt),
+      ),
+    );
+  }
+
+  @override
+  Future<void> softDeleteTransaction(String transactionId, {DateTime? now}) {
+    return _db.transactionsDao.softDeleteTransaction(
+      transactionId,
+      now ?? DateTime.now(),
+    );
+  }
+
+  @override
+  Future<void> restoreTransaction(String transactionId, {DateTime? now}) {
+    return _db.transactionsDao.restoreTransaction(
+      transactionId,
+      now ?? DateTime.now(),
+    );
+  }
+
+  @override
+  Stream<List<BudgetModel>> watchBudgetsByMonth(int month, int year) {
+    return _db.budgetsDao
+        .watchBudgetsByMonth(month, year)
+        .map((rows) => rows.map(_mapBudget).toList());
+  }
+
+  @override
+  Future<List<BudgetModel>> getBudgetsByMonth(int month, int year) async {
+    final rows = await _db.budgetsDao.getBudgetsByMonth(month, year);
+    return rows.map(_mapBudget).toList();
+  }
+
+  @override
+  Future<void> saveBudget(BudgetModel budget) {
+    if (budget.amountLimit <= 0) {
+      throw ArgumentError('Hạn mức ngân sách phải lớn hơn 0');
+    }
+    return _db.budgetsDao.upsertBudget(
+      BudgetsCompanion(
+        id: Value(budget.id),
+        categoryId: Value(budget.categoryId),
+        amountLimit: Value(budget.amountLimit),
+        month: Value(budget.month),
+        year: Value(budget.year),
+        notified80: Value(budget.notified80),
+        notified100: Value(budget.notified100),
+        createdAt: Value(budget.createdAt),
+        updatedAt: Value(budget.updatedAt),
+        deletedAt: Value(budget.deletedAt),
+      ),
+    );
+  }
+
+  @override
+  Future<void> softDeleteBudget(String budgetId, {DateTime? now}) {
+    return _db.budgetsDao.softDeleteBudget(budgetId, now ?? DateTime.now());
+  }
+}
+
+final financeRepositoryProvider = Provider<FinanceRepository>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return DriftFinanceRepository(db);
+});
