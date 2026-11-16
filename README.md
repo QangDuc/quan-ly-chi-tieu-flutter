@@ -10,7 +10,7 @@
 - **State Management & Điều hướng**: `flutter_riverpod`, `go_router`.
 - **Cơ sở dữ liệu**: `drift`, `sqlite3_flutter_libs`, `path_provider`, `path`.
 - **Giao diện, Font & Biểu đồ**: `google_fonts` (Be Vietnam Pro), `fl_chart`, `intl` (`vi_VN`), `uuid`.
-- **Thông báo, Bảo mật & Xuất báo cáo**: `flutter_local_notifications`, `local_auth`, `csv`, `pdf`, `share_plus`.
+- **Thông báo, Bảo mật & Xuất báo cáo**: `flutter_local_notifications`, `local_auth`, `csv`, `share_plus`.
 - **Nâng cao**: `google_mlkit_text_recognition`, `image_picker`, `workmanager`.
 
 ---
@@ -40,7 +40,7 @@ lib/
     ├── transactions/     # Thêm/Sửa giao dịch, Bàn phím tính (+ - =), Nhóm theo ngày, Vuốt xóa & Hoàn tác, Định kỳ & OCR Hóa đơn
     ├── categories/       # Quản lý Danh mục Chi / Thu riêng biệt
     ├── budgets/          # Quản lý Ngân sách, Thanh tiến độ (vàng 80%, đỏ 100%), Dự báo vượt ngân sách
-    ├── reports/          # Báo cáo thống kê (Tuần/Tháng/Năm/Tùy chọn), PieChart, BarChart 6 tháng, Xuất CSV/PDF
+    ├── reports/          # Báo cáo thống kê (Tuần/Tháng/Năm/Tùy chọn), PieChart, BarChart 6 tháng, Xuất CSV
     ├── accounts/         # Quản lý Tài khoản & Ví, Chuyển tiền nội bộ giữa các ví
     └── settings/         # Cài đặt Dark Mode, Đa ngôn ngữ vi/en, Khóa ứng dụng local_auth
 ```

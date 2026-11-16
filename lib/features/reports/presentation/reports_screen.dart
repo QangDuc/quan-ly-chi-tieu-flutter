@@ -117,29 +117,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               }
             },
             icon: const Icon(Icons.table_view_outlined, size: 18),
-            label: const Text('CSV'),
-          ),
-          TextButton.icon(
-            key: const Key('export_pdf_button'),
-            onPressed: () async {
-              try {
-                await ReportExportService.exportAndSharePdf(
-                  transactions: transactions,
-                  accountMap: accountMap,
-                  categoryMap: categoryMap,
-                  startDate: range.start,
-                  endDate: range.end,
-                );
-              } catch (e) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Không thể xuất PDF: $e')),
-                  );
-                }
-              }
-            },
-            icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
-            label: const Text('PDF'),
+            label: const Text('Xuất CSV'),
           ),
         ],
       ),
