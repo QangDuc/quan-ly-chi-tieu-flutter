@@ -1,0 +1,74 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/repositories/drift_finance_repository.dart';
+import '../../domain/models/domain_models.dart';
+import '../../domain/services/finance_calculator.dart';
+
+final activeAccountsStreamProvider = StreamProvider<List<AccountModel>>((ref) {
+  final repo = ref.watch(financeRepositoryProvider);
+  return repo.watchActiveAccounts();
+});
+
+final activeCategoriesStreamProvider = StreamProvider<List<CategoryModel>>((
+  ref,
+) {
+  final repo = ref.watch(financeRepositoryProvider);
+  return repo.watchActiveCategories();
+});
+
+final activeTransactionsStreamProvider = StreamProvider<List<TransactionModel>>(
+  (ref) {
+    final repo = ref.watch(financeRepositoryProvider);
+    return repo.watchActiveTransactions();
+  },
+);
+
+/// Tính số dư của từng ví và tổng tài sản từ bộ hàm thuần FinanceCalculator
+final accountsWithBalanceProvider =
+    Provider<
+      AsyncValue<
+        ({int totalBalance, List<({AccountModel account, int balance})> items})
+      >
+    >((ref) {
+      final accountsAsync = ref.watch(activeAccountsStreamProvider);
+      final transactionsAsync = ref.watch(activeTransactionsStreamProvider);
+
+      if (accountsAsync.isLoading || transactionsAsync.isLoading) {
+        return const AsyncValue.loading();
+      }
+      if (accountsAsync.hasError) {
+        return AsyncValue.error(
+          accountsAsync.error!,
+          accountsAsync.stackTrace!,
+        );
+      }
+      if (transactionsAsync.hasError) {
+        return AsyncValue.error(
+          transactionsAsync.error!,
+          transactionsAsync.stackTrace!,
+        );
+      }
+
+      final accounts = accountsAsync.value ?? const <AccountModel>[];
+      final transactions =
+          transactionsAsync.value ?? const <TransactionModel>[];
+
+      final totalBalance = FinanceCalculator.calculateTotalBalance(
+        accounts: accounts,
+        transactions: transactions,
+      );
+
+      final items = accounts
+          .map(
+            (acc) => (
+              account: acc,
+              balance: FinanceCalculator.calculateAccountBalance(
+                account: acc,
+                transactions: transactions,
+              ),
+            ),
+          )
+          .toList();
+
+      return AsyncValue.data((totalBalance: totalBalance, items: items));
+    });
