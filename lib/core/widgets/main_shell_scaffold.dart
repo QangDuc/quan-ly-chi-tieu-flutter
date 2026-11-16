@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../constants/app_colors.dart';
+import '../localization/app_strings.dart';
 
-class MainShellScaffold extends StatelessWidget {
+class MainShellScaffold extends ConsumerWidget {
   final StatefulNavigationShell navigationShell;
 
   const MainShellScaffold({super.key, required this.navigationShell});
@@ -28,7 +30,8 @@ class MainShellScaffold extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final locale = ref.watch(appLocaleProvider);
     final selectedNavIndex = _branchIndexToNavIndex(
       navigationShell.currentIndex,
     );
@@ -41,15 +44,15 @@ class MainShellScaffold extends StatelessWidget {
         onDestinationSelected: (index) =>
             _onDestinationSelected(context, index),
         destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Tổng quan',
+          NavigationDestination(
+            icon: const Icon(Icons.dashboard_outlined),
+            selectedIcon: const Icon(Icons.dashboard),
+            label: AppStrings.navOverview(locale),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Giao dịch',
+          NavigationDestination(
+            icon: const Icon(Icons.receipt_long_outlined),
+            selectedIcon: const Icon(Icons.receipt_long),
+            label: AppStrings.navTransactions(locale),
           ),
           NavigationDestination(
             icon: Container(
@@ -61,17 +64,17 @@ class MainShellScaffold extends StatelessWidget {
               ),
               child: const Icon(Icons.add, color: Colors.white, size: 28),
             ),
-            label: 'Thêm',
+            label: AppStrings.navAdd(locale),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.pie_chart_outline),
-            selectedIcon: Icon(Icons.pie_chart),
-            label: 'Ngân sách',
+          NavigationDestination(
+            icon: const Icon(Icons.pie_chart_outline),
+            selectedIcon: const Icon(Icons.pie_chart),
+            label: AppStrings.navBudgets(locale),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.bar_chart_outlined),
-            selectedIcon: Icon(Icons.bar_chart),
-            label: 'Báo cáo',
+          NavigationDestination(
+            icon: const Icon(Icons.bar_chart_outlined),
+            selectedIcon: const Icon(Icons.bar_chart),
+            label: AppStrings.navReports(locale),
           ),
         ],
       ),
