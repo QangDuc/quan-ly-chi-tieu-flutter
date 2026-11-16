@@ -50,20 +50,38 @@ class RecurringTransactionService {
   }
 
   /// Tính ngày chạy tiếp theo dựa trên chu kỳ.
+  /// Với chu kỳ hàng tháng (`monthly`), kẹp về ngày cuối tháng và giữ `anchorDay` gốc
+  /// (ví dụ: 31/1 -> 28/2 (hoặc 29/2 năm nhuận) -> 31/3).
   static DateTime computeNextRunDate(
     DateTime currentRunDate,
-    RecurringFrequency frequency,
-  ) {
+    RecurringFrequency frequency, {
+    int? anchorDay,
+  }) {
     switch (frequency) {
       case RecurringFrequency.daily:
         return currentRunDate.add(const Duration(days: 1));
       case RecurringFrequency.weekly:
         return currentRunDate.add(const Duration(days: 7));
       case RecurringFrequency.monthly:
-        return DateTime(
+        final nextMonthFirst = DateTime(
           currentRunDate.year,
           currentRunDate.month + 1,
-          currentRunDate.day,
+          1,
+        );
+        final maxDaysInNextMonth = DateTime(
+          nextMonthFirst.year,
+          nextMonthFirst.month + 1,
+          0,
+        ).day;
+        final desiredDay = anchorDay ?? currentRunDate.day;
+        final clampedDay = desiredDay > maxDaysInNextMonth
+            ? maxDaysInNextMonth
+            : desiredDay;
+
+        return DateTime(
+          nextMonthFirst.year,
+          nextMonthFirst.month,
+          clampedDay,
           currentRunDate.hour,
           currentRunDate.minute,
         );
@@ -72,16 +90,52 @@ class RecurringTransactionService {
 
   /// Kiểm tra các quy tắc giao dịch định kỳ đang hoạt động có `nextRunDate <= now`,
   /// tự động sinh giao dịch thật và cập nhật `nextRunDate` sang kỳ tiếp theo.
-  /// Trả về danh sách các giao dịch vừa được tạo.
+  /// Nếu ví hoặc danh mục đã archive/xóa thì KHÔNG sinh giao dịch, tự đặt `isActive = false`
+  /// và gọi `onRuleDeactivated` để báo người dùng.
   static Future<List<TransactionModel>> processDueRules({
     required FinanceRepository repository,
     required DateTime now,
+    void Function(RecurringRuleModel rule, String reason)? onRuleDeactivated,
   }) async {
     final rules = await repository.getActiveRecurringRules();
+    final activeAccounts = await repository.getActiveAccounts();
+    final activeCategories = await repository.getActiveCategories();
+
+    final activeAccountIds = {for (final a in activeAccounts) a.id};
+    final activeCategoryIds = {for (final c in activeCategories) c.id};
+
     final createdTransactions = <TransactionModel>[];
 
     for (final rule in rules) {
       if (!rule.isActive || rule.isDeleted) continue;
+
+      final isAccountActive = activeAccountIds.contains(rule.accountId);
+      final isCategoryActive =
+          rule.categoryId != null &&
+          activeCategoryIds.contains(rule.categoryId);
+
+      if (!isAccountActive || !isCategoryActive) {
+        final deactivated = RecurringRuleModel(
+          id: rule.id,
+          type: rule.type,
+          amount: rule.amount,
+          accountId: rule.accountId,
+          categoryId: rule.categoryId,
+          note: rule.note,
+          frequency: rule.frequency,
+          anchorDay: rule.anchorDay,
+          nextRunDate: rule.nextRunDate,
+          isActive: false,
+          createdAt: rule.createdAt,
+          updatedAt: now,
+        );
+        await repository.saveRecurringRule(deactivated);
+        final reason = !isAccountActive
+            ? 'Ví của quy tắc "${rule.note ?? rule.id}" đã bị xóa hoặc lưu trữ.'
+            : 'Danh mục của quy tắc "${rule.note ?? rule.id}" đã bị xóa hoặc lưu trữ.';
+        onRuleDeactivated?.call(deactivated, reason);
+        continue;
+      }
 
       var nextRun = rule.nextRunDate;
       var changed = false;
@@ -107,7 +161,11 @@ class RecurringTransactionService {
 
         await repository.saveTransaction(tx);
         createdTransactions.add(tx);
-        nextRun = computeNextRunDate(nextRun, rule.frequency);
+        nextRun = computeNextRunDate(
+          nextRun,
+          rule.frequency,
+          anchorDay: rule.anchorDay,
+        );
       }
 
       if (changed) {
@@ -120,6 +178,7 @@ class RecurringTransactionService {
             categoryId: rule.categoryId,
             note: rule.note,
             frequency: rule.frequency,
+            anchorDay: rule.anchorDay,
             nextRunDate: nextRun,
             isActive: rule.isActive,
             createdAt: rule.createdAt,

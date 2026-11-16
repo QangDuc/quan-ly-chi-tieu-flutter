@@ -57,4 +57,10 @@ class AppStrings {
   static String appLockSubtitle(Locale l) => isEnglish(l)
       ? 'Protect your financial data with local_auth'
       : 'Bảo vệ dữ liệu chi tiêu bằng xác thực thiết bị';
+
+  static String appLockedTitle(Locale l) =>
+      isEnglish(l) ? 'Application Locked' : 'Ứng dụng đang khóa bảo mật';
+  static String unlockWithBiometrics(Locale l) => isEnglish(l)
+      ? 'Unlock with Biometrics / PIN'
+      : 'Mở khóa bằng Vân tay / Mã PIN';
 }

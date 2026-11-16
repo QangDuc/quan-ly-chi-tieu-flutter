@@ -197,13 +197,14 @@ class RecurringRuleModel {
   final String? categoryId;
   final String? note;
   final RecurringFrequency frequency;
+  final int anchorDay;
   final DateTime nextRunDate;
   final bool isActive;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? deletedAt;
 
-  const RecurringRuleModel({
+  RecurringRuleModel({
     required this.id,
     required this.type,
     required this.amount,
@@ -211,12 +212,13 @@ class RecurringRuleModel {
     this.categoryId,
     this.note,
     required this.frequency,
+    int? anchorDay,
     required this.nextRunDate,
     this.isActive = true,
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,
-  });
+  }) : anchorDay = anchorDay ?? nextRunDate.day;
 
   bool get isDeleted => deletedAt != null;
 }

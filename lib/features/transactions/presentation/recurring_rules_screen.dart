@@ -36,20 +36,27 @@ class RecurringRulesScreen extends ConsumerWidget {
             onPressed: () async {
               final repo = ref.read(financeRepositoryProvider);
               final refDate = ref.read(currentReferenceDateProvider);
+              final deactivatedReasons = <String>[];
               final created = await RecurringTransactionService.processDueRules(
                 repository: repo,
                 now: refDate,
+                onRuleDeactivated: (_, reason) {
+                  deactivatedReasons.add(reason);
+                },
               );
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      created.isEmpty
-                          ? 'Chưa có giao dịch định kỳ nào đến hạn.'
-                          : 'Đã tự động tạo ${created.length} giao dịch định kỳ đến hạn!',
-                    ),
-                  ),
-                );
+                final String message;
+                if (deactivatedReasons.isNotEmpty) {
+                  message =
+                      'Đã tạm dừng ${deactivatedReasons.length} quy tắc do ví/danh mục đã lưu trữ hoặc xóa.';
+                } else if (created.isEmpty) {
+                  message = 'Chưa có giao dịch định kỳ nào đến hạn.';
+                } else {
+                  message =
+                      'Đã tự động tạo ${created.length} giao dịch định kỳ đến hạn!';
+                }
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text(message)));
               }
             },
             icon: const Icon(Icons.play_circle_outline),

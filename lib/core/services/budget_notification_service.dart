@@ -77,7 +77,7 @@ class BudgetNotificationService {
   }
 
   /// Kiểm tra toàn bộ ngân sách của tháng/năm và gửi thông báo cục bộ ở mốc 80% và 100%.
-  /// Cập nhật cờ `notified80` / `notified100` để không gửi lặp lại.
+  /// Đặt lại cờ `notified80` khi tỷ lệ < 80%, `notified100` khi tỷ lệ < 100%.
   Future<List<BudgetNotificationEvent>> checkAndNotifyBudgets({
     required FinanceRepository repository,
     required int month,
@@ -104,50 +104,59 @@ class BudgetNotificationService {
       var updatedNotified80 = budget.notified80;
       var updatedNotified100 = budget.notified100;
 
-      if (progress.alertLevel == BudgetAlertLevel.danger100 &&
-          !budget.notified100) {
-        final title = 'Vượt ngân sách $catName (100%)';
-        final body = progress.overrunAmount > 0
-            ? 'Đã chi ${CurrencyFormatter.formatVnd(progress.spentAmount)} / ${CurrencyFormatter.formatVnd(budget.amountLimit)} (Vượt ${CurrencyFormatter.formatVnd(progress.overrunAmount)}).'
-            : 'Đã chạm 100% hạn mức ${CurrencyFormatter.formatVnd(budget.amountLimit)}.';
+      switch (progress.alertLevel) {
+        case BudgetAlertLevel.normal:
+          // Dưới 80%: đặt lại cả 2 cờ về false
+          updatedNotified80 = false;
+          updatedNotified100 = false;
+        case BudgetAlertLevel.warning80:
+          // Từ 80% đến dưới 100%: đặt lại cờ 100% về false
+          updatedNotified100 = false;
+          if (!budget.notified80) {
+            final title = 'Cảnh báo ngân sách $catName (80%)';
+            final body =
+                'Đã chi ${CurrencyFormatter.formatVnd(progress.spentAmount)} / ${CurrencyFormatter.formatVnd(budget.amountLimit)} (${progress.usagePercentage}%).';
 
-        final event = BudgetNotificationEvent(
-          budgetId: budget.id,
-          categoryName: catName,
-          threshold: 100,
-          title: title,
-          body: body,
-        );
-        triggered.add(event);
-        dispatchedEvents.add(event);
-        await _sendNotification(
-          id: budget.id.hashCode ^ 100,
-          title: title,
-          body: body,
-        );
-        updatedNotified80 = true;
-        updatedNotified100 = true;
-      } else if (progress.alertLevel == BudgetAlertLevel.warning80 &&
-          !budget.notified80) {
-        final title = 'Cảnh báo ngân sách $catName (80%)';
-        final body =
-            'Đã chi ${CurrencyFormatter.formatVnd(progress.spentAmount)} / ${CurrencyFormatter.formatVnd(budget.amountLimit)} (${progress.usagePercentage}%).';
+            final event = BudgetNotificationEvent(
+              budgetId: budget.id,
+              categoryName: catName,
+              threshold: 80,
+              title: title,
+              body: body,
+            );
+            triggered.add(event);
+            dispatchedEvents.add(event);
+            await _sendNotification(
+              id: budget.id.hashCode ^ 80,
+              title: title,
+              body: body,
+            );
+            updatedNotified80 = true;
+          }
+        case BudgetAlertLevel.danger100:
+          if (!budget.notified100) {
+            final title = 'Vượt ngân sách $catName (100%)';
+            final body = progress.overrunAmount > 0
+                ? 'Đã chi ${CurrencyFormatter.formatVnd(progress.spentAmount)} / ${CurrencyFormatter.formatVnd(budget.amountLimit)} (Vượt ${CurrencyFormatter.formatVnd(progress.overrunAmount)}).'
+                : 'Đã chạm 100% hạn mức ${CurrencyFormatter.formatVnd(budget.amountLimit)}.';
 
-        final event = BudgetNotificationEvent(
-          budgetId: budget.id,
-          categoryName: catName,
-          threshold: 80,
-          title: title,
-          body: body,
-        );
-        triggered.add(event);
-        dispatchedEvents.add(event);
-        await _sendNotification(
-          id: budget.id.hashCode ^ 80,
-          title: title,
-          body: body,
-        );
-        updatedNotified80 = true;
+            final event = BudgetNotificationEvent(
+              budgetId: budget.id,
+              categoryName: catName,
+              threshold: 100,
+              title: title,
+              body: body,
+            );
+            triggered.add(event);
+            dispatchedEvents.add(event);
+            await _sendNotification(
+              id: budget.id.hashCode ^ 100,
+              title: title,
+              body: body,
+            );
+            updatedNotified80 = true;
+            updatedNotified100 = true;
+          }
       }
 
       if (updatedNotified80 != budget.notified80 ||

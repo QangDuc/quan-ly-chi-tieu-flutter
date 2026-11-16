@@ -63,7 +63,8 @@ class ReportExportService {
       }),
     ];
 
-    return csv.encode(rows);
+    final encoded = csv.encode(rows);
+    return encoded.startsWith('\uFEFF') ? encoded : '\uFEFF$encoded';
   }
 
   /// Tạo dữ liệu PDF (`Uint8List`) cho báo cáo chi tiêu.

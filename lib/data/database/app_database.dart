@@ -35,7 +35,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -49,6 +49,13 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (Migrator m, int from, int to) async {
       if (from < 2) {
         await _createIndexes();
+      }
+      if (from < 3) {
+        await m.addColumn(recurringRules, recurringRules.anchorDay);
+        // Khôi phục ngày gốc từ next_run_date cho các bản ghi cũ không mất dữ liệu
+        await customStatement(
+          "UPDATE recurring_rules SET anchor_day = CAST(strftime('%d', next_run_date, 'unixepoch', 'localtime') AS INTEGER) WHERE next_run_date IS NOT NULL;",
+        );
       }
     },
     beforeOpen: (details) async {

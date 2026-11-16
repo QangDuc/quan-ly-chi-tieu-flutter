@@ -82,6 +82,7 @@ class DriftFinanceRepository implements FinanceRepository {
       categoryId: row.categoryId,
       note: row.note,
       frequency: RecurringFrequency.fromValue(row.frequency),
+      anchorDay: row.anchorDay,
       nextRunDate: row.nextRunDate,
       isActive: row.isActive,
       createdAt: row.createdAt,
@@ -181,6 +182,25 @@ class DriftFinanceRepository implements FinanceRepository {
     return rows.map(_mapTransaction).toList();
   }
 
+  Future<void> _validateCategoryMatchesType({
+    required TransactionType txType,
+    required String? categoryId,
+  }) async {
+    if (txType == TransactionType.transfer) return;
+    if (categoryId == null || categoryId.trim().isEmpty) {
+      throw ArgumentError('Vui lòng chọn danh mục thu/chi');
+    }
+    final categoryRow = await _db.categoriesDao.getCategoryById(categoryId);
+    if (categoryRow == null) {
+      throw ArgumentError('Danh mục được chọn không tồn tại hoặc đã bị xóa');
+    }
+    if (categoryRow.type != txType.value) {
+      throw ArgumentError(
+        'Danh mục "${categoryRow.name}" không khớp với loại giao dịch (${txType.label})',
+      );
+    }
+  }
+
   @override
   Future<void> saveTransaction(TransactionModel transaction) async {
     final error = FinanceCalculator.validateTransaction(
@@ -194,6 +214,11 @@ class DriftFinanceRepository implements FinanceRepository {
     if (error != null) {
       throw ArgumentError(error);
     }
+
+    await _validateCategoryMatchesType(
+      txType: transaction.type,
+      categoryId: transaction.categoryId,
+    );
 
     await _db.transactionsDao.upsertTransaction(
       TransactionsCompanion(
@@ -282,11 +307,18 @@ class DriftFinanceRepository implements FinanceRepository {
   }
 
   @override
-  Future<void> saveRecurringRule(RecurringRuleModel rule) {
+  Future<void> saveRecurringRule(RecurringRuleModel rule) async {
     if (rule.amount <= 0) {
       throw ArgumentError('Số tiền định kỳ phải lớn hơn 0');
     }
-    return _db.recurringRulesDao.upsertRule(
+    if (rule.isActive && !rule.isDeleted) {
+      await _validateCategoryMatchesType(
+        txType: rule.type,
+        categoryId: rule.categoryId,
+      );
+    }
+
+    await _db.recurringRulesDao.upsertRule(
       RecurringRulesCompanion(
         id: Value(rule.id),
         type: Value(rule.type.value),
@@ -295,6 +327,7 @@ class DriftFinanceRepository implements FinanceRepository {
         categoryId: Value(rule.categoryId),
         note: Value(rule.note),
         frequency: Value(rule.frequency.value),
+        anchorDay: Value(rule.anchorDay),
         nextRunDate: Value(rule.nextRunDate),
         isActive: Value(rule.isActive),
         createdAt: Value(rule.createdAt),

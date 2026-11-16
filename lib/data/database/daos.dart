@@ -90,6 +90,12 @@ class CategoriesDao extends DatabaseAccessor<AppDatabase>
     return query.get();
   }
 
+  Future<Category?> getCategoryById(String id) {
+    return (select(
+      categories,
+    )..where((t) => t.id.equals(id) & t.deletedAt.isNull())).getSingleOrNull();
+  }
+
   Future<void> upsertCategory(CategoriesCompanion entry) {
     return into(categories).insertOnConflictUpdate(entry);
   }
@@ -200,8 +206,41 @@ class BudgetsDao extends DatabaseAccessor<AppDatabase> with _$BudgetsDaoMixin {
         .get();
   }
 
-  Future<void> upsertBudget(BudgetsCompanion entry) {
-    return into(budgets).insertOnConflictUpdate(entry);
+  Future<Budget?> getBudgetByCategoryAndPeriod(
+    String categoryId,
+    int month,
+    int year,
+  ) {
+    return (select(budgets)..where(
+          (t) =>
+              t.categoryId.equals(categoryId) &
+              t.month.equals(month) &
+              t.year.equals(year),
+        ))
+        .getSingleOrNull();
+  }
+
+  Future<void> upsertBudget(BudgetsCompanion entry) async {
+    if (entry.categoryId.present && entry.month.present && entry.year.present) {
+      final existing = await getBudgetByCategoryAndPeriod(
+        entry.categoryId.value,
+        entry.month.value,
+        entry.year.value,
+      );
+      if (existing != null) {
+        await (update(budgets)..where((t) => t.id.equals(existing.id))).write(
+          BudgetsCompanion(
+            amountLimit: entry.amountLimit,
+            notified80: entry.notified80,
+            notified100: entry.notified100,
+            updatedAt: entry.updatedAt,
+            deletedAt: const Value(null),
+          ),
+        );
+        return;
+      }
+    }
+    await into(budgets).insertOnConflictUpdate(entry);
   }
 
   Future<int> softDeleteBudget(String id, DateTime now) {

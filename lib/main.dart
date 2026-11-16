@@ -16,11 +16,40 @@ void main() async {
   runApp(const ProviderScope(child: ExpenseManagerApp()));
 }
 
-class ExpenseManagerApp extends ConsumerWidget {
+class ExpenseManagerApp extends ConsumerStatefulWidget {
   const ExpenseManagerApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ExpenseManagerApp> createState() => _ExpenseManagerAppState();
+}
+
+class _ExpenseManagerAppState extends ConsumerState<ExpenseManagerApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      final lockState = ref.read(appLockProvider);
+      if (lockState.isEnabled && !lockState.isLocked) {
+        ref.read(appLockProvider.notifier).lockNow();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
     final themeMode = ref.watch(themeModeProvider);
     final locale = ref.watch(appLocaleProvider);
@@ -57,9 +86,7 @@ class ExpenseManagerApp extends ConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      AppStrings.isEnglish(locale)
-                          ? 'Application Locked'
-                          : 'Ứng dụng đang khóa bảo mật',
+                      AppStrings.appLockedTitle(locale),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,
@@ -73,11 +100,7 @@ class ExpenseManagerApp extends ConsumerWidget {
                         ref.read(appLockProvider.notifier).unlock();
                       },
                       icon: const Icon(Icons.fingerprint),
-                      label: Text(
-                        AppStrings.isEnglish(locale)
-                            ? 'Unlock with Biometrics / PIN'
-                            : 'Mở khóa bằng Vân tay / Mã PIN',
-                      ),
+                      label: Text(AppStrings.unlockWithBiometrics(locale)),
                     ),
                   ],
                 ),

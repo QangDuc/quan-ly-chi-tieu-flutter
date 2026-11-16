@@ -102,6 +102,9 @@ class RecurringRules extends Table {
 
   /// Chu kỳ: 'daily', 'weekly', 'monthly'
   TextColumn get frequency => text()();
+
+  /// Ngày gốc trong tháng (1..31) để không bị lệch khi qua tháng 28/29/30 ngày
+  IntColumn get anchorDay => integer().withDefault(const Constant(1))();
   DateTimeColumn get nextRunDate => dateTime()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
   DateTimeColumn get createdAt => dateTime()();
