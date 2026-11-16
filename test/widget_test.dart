@@ -1,5 +1,8 @@
+import 'package:drift/native.dart';
 import 'package:expense_manager/core/utils/currency_formatter.dart';
+import 'package:expense_manager/data/database/app_database.dart';
 import 'package:expense_manager/main.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -19,8 +22,17 @@ void main() {
     testWidgets(
       'Hiển thị đúng NavigationBar 5 mục và mở được màn Tài khoản/Ví từ Tổng quan',
       (WidgetTester tester) async {
+        final db = AppDatabase(
+          executor: NativeDatabase.memory(),
+          seedOnCreate: true,
+          seedReferenceDate: DateTime(2026, 11, 16),
+        );
+
         await tester.pumpWidget(
-          const ProviderScope(child: ExpenseManagerApp()),
+          ProviderScope(
+            overrides: [appDatabaseProvider.overrideWithValue(db)],
+            child: const ExpenseManagerApp(),
+          ),
         );
         await tester.pumpAndSettle();
 
@@ -36,6 +48,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Tài khoản và Ví'), findsOneWidget);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 1));
+        await db.close();
       },
     );
   });

@@ -21,7 +21,6 @@ void main() {
           seedOnCreate: true,
           seedReferenceDate: DateTime(2026, 11, 16),
         );
-        addTearDown(db.close);
 
         await tester.pumpWidget(
           ProviderScope(
@@ -38,7 +37,6 @@ void main() {
         expect(find.text('15.450.000 ₫'), findsOneWidget);
         expect(find.text('8.200.000 ₫'), findsOneWidget);
 
-        // Mở hộp thoại Chuyển tiền (mặc định từ Tiền mặt sang Ngân hàng)
         await tester.tap(find.text('Chuyển tiền'));
         await tester.pumpAndSettle();
 
@@ -49,13 +47,13 @@ void main() {
         await tester.tap(find.byKey(const Key('submit_transfer_button')));
         await tester.pumpAndSettle();
 
-        // Số dư Tiền mặt giảm còn 1.000.000 ₫, Ngân hàng tăng lên 15.650.000 ₫, Tổng tài sản vẫn 24.850.000 ₫
         expect(find.text('1.000.000 ₫'), findsOneWidget);
         expect(find.text('15.650.000 ₫'), findsOneWidget);
         expect(find.text('24.850.000 ₫'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await db.close();
       },
     );
 
@@ -67,7 +65,6 @@ void main() {
           seedOnCreate: true,
           seedReferenceDate: DateTime(2026, 11, 16),
         );
-        addTearDown(db.close);
 
         await tester.pumpWidget(
           ProviderScope(
@@ -77,17 +74,14 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Tab Danh mục Chi hiển thị Ăn uống, Di chuyển...
         expect(find.text('Ăn uống'), findsOneWidget);
         expect(find.text('Di chuyển'), findsOneWidget);
 
-        // Chuyển sang Tab Danh mục Thu
         await tester.tap(find.text('Danh mục Thu'));
         await tester.pumpAndSettle();
         expect(find.text('Lương'), findsOneWidget);
         expect(find.text('Thưởng'), findsOneWidget);
 
-        // Thêm danh mục Thu mới
         await tester.tap(find.byKey(const Key('add_category_fab')));
         await tester.pumpAndSettle();
         await tester.enterText(
@@ -100,7 +94,8 @@ void main() {
         expect(find.text('Cổ tức'), findsOneWidget);
 
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await db.close();
       },
     );
   });

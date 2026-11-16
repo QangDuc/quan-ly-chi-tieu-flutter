@@ -23,6 +23,21 @@ final activeTransactionsStreamProvider = StreamProvider<List<TransactionModel>>(
   },
 );
 
+/// Ngày tham chiếu hiện tại (mặc định là DateTime.now(), có thể override trong test)
+final currentReferenceDateProvider = Provider<DateTime>((ref) {
+  return DateTime.now();
+});
+
+/// Stream ngân sách theo (month, year)
+final budgetsByMonthStreamProvider =
+    StreamProvider.family<List<BudgetModel>, ({int month, int year})>((
+      ref,
+      period,
+    ) {
+      final repo = ref.watch(financeRepositoryProvider);
+      return repo.watchBudgetsByMonth(period.month, period.year);
+    });
+
 /// Tính số dư của từng ví và tổng tài sản từ bộ hàm thuần FinanceCalculator
 final accountsWithBalanceProvider =
     Provider<

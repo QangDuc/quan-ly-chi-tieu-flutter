@@ -30,7 +30,9 @@ class AppDatabase extends _$AppDatabase {
     QueryExecutor? executor,
     this.seedOnCreate = true,
     this.seedReferenceDate,
-  }) : super(executor ?? _openConnection());
+  }) : super(executor ?? _openConnection()) {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  }
 
   @override
   int get schemaVersion => 2;

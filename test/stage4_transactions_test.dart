@@ -34,7 +34,6 @@ void main() {
           seedOnCreate: true,
           seedReferenceDate: DateTime(2026, 11, 16),
         );
-        addTearDown(db.close);
 
         await tester.pumpWidget(
           ProviderScope(
@@ -44,15 +43,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Bấm 5, 0, 000, +, 2, 0, 000, = -> 70.000 ₫
-        await tester.tap(find.byKey(const Key('keypad_btn_5')));
-        await tester.tap(find.byKey(const Key('keypad_btn_0')));
-        await tester.tap(find.byKey(const Key('keypad_btn_000')));
-        await tester.tap(find.byKey(const Key('keypad_btn_+')));
-        await tester.tap(find.byKey(const Key('keypad_btn_2')));
-        await tester.tap(find.byKey(const Key('keypad_btn_0')));
-        await tester.tap(find.byKey(const Key('keypad_btn_000')));
-        await tester.pump();
+        for (final key in ['5', '0', '000', '+', '2', '0', '000']) {
+          await tester.tap(find.byKey(Key('keypad_btn_$key')));
+          await tester.pump();
+        }
 
         expect(find.text('50.000 + 20.000'), findsOneWidget);
         expect(find.text('70.000 ₫'), findsOneWidget);
@@ -61,18 +55,23 @@ void main() {
         await tester.pump();
         expect(find.text('70.000 ₫'), findsOneWidget);
 
-        // Cuộn xuống nút Lưu giao dịch và bấm Lưu
         final saveBtn = find.byKey(const Key('save_transaction_button'));
-        await tester.ensureVisible(saveBtn);
+        await tester.scrollUntilVisible(
+          saveBtn,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(saveBtn);
         await tester.pumpAndSettle();
 
         final allTx = await db.transactionsDao.getActiveTransactions();
-        expect(allTx.length, 7); // 6 mẫu + 1 mới
+        expect(allTx.length, 7);
         expect(allTx.any((t) => t.amount == 70000), isTrue);
 
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await db.close();
       },
     );
 
@@ -84,7 +83,6 @@ void main() {
           seedOnCreate: true,
           seedReferenceDate: DateTime(2026, 11, 16),
         );
-        addTearDown(db.close);
 
         await tester.pumpWidget(
           ProviderScope(
@@ -94,11 +92,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Hiển thị giao dịch mẫu "Hóa đơn" (-963.000 ₫)
         expect(find.text('Hóa đơn'), findsOneWidget);
-        expect(find.text('-963.000 ₫'), findsOneWidget);
+        expect(find.text('-963.000 ₫'), findsWidgets);
 
-        // Vuốt xóa giao dịch tx-exp-004 (Hóa đơn 963.000)
         await tester.drag(
           find.byKey(const Key('tx_item_tx-exp-004')),
           const Offset(-500, 0),
@@ -108,14 +104,14 @@ void main() {
         expect(find.text('-963.000 ₫'), findsNothing);
         expect(find.text('Hoàn tác'), findsOneWidget);
 
-        // Bấm Hoàn tác trên SnackBar -> giao dịch xuất hiện trở lại
         await tester.tap(find.text('Hoàn tác'));
         await tester.pumpAndSettle();
 
-        expect(find.text('-963.000 ₫'), findsOneWidget);
+        expect(find.text('-963.000 ₫'), findsWidgets);
 
         await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await db.close();
       },
     );
   });

@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/finance_providers.dart';
+import '../../../core/services/budget_notification_service.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
@@ -464,6 +465,15 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     );
 
     await repo.saveTransaction(tx);
+    if (_selectedType == TransactionType.expense) {
+      await ref
+          .read(budgetNotificationServiceProvider)
+          .checkAndNotifyBudgets(
+            repository: repo,
+            month: _selectedDate.month,
+            year: _selectedDate.year,
+          );
+    }
     if (context.mounted) {
       Navigator.of(context).pop(true);
     }
