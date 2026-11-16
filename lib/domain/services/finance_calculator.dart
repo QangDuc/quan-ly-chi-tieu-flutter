@@ -168,6 +168,136 @@ class FinanceCalculator {
     return result;
   }
 
+  /// Lọc giao dịch theo khoảng ngày `[startDate, endDate]` (tính trọn ngày từ 00:00:00 đến 23:59:59).
+  static List<TransactionModel> filterTransactionsByRange({
+    required Iterable<TransactionModel> transactions,
+    required DateTime startDate,
+    required DateTime endDate,
+  }) {
+    final start = DateTime(startDate.year, startDate.month, startDate.day);
+    final end = DateTime(
+      endDate.year,
+      endDate.month,
+      endDate.day,
+      23,
+      59,
+      59,
+      999,
+    );
+
+    return transactions.where((tx) {
+      if (tx.isDeleted) return false;
+      return !tx.transactionDate.isBefore(start) &&
+          !tx.transactionDate.isAfter(end);
+    }).toList();
+  }
+
+  /// Tính báo cáo tổng hợp cho một khoảng thời gian bất kỳ (Tuần / Tháng / Năm / Tùy chọn).
+  static ({
+    int totalIncome,
+    int totalExpense,
+    Map<String, int> expenseByCategory,
+    SavingsRateResult savingsRate,
+  })
+  calculateRangeSummary({
+    required Iterable<TransactionModel> transactions,
+    required DateTime startDate,
+    required DateTime endDate,
+  }) {
+    final filtered = filterTransactionsByRange(
+      transactions: transactions,
+      startDate: startDate,
+      endDate: endDate,
+    );
+
+    var income = 0;
+    var expense = 0;
+    final byCategory = <String, int>{};
+
+    for (final tx in filtered) {
+      if (tx.type == TransactionType.income) {
+        income += tx.amount;
+      } else if (tx.type == TransactionType.expense) {
+        expense += tx.amount;
+        if (tx.categoryId != null) {
+          byCategory[tx.categoryId!] =
+              (byCategory[tx.categoryId!] ?? 0) + tx.amount;
+        }
+      }
+    }
+
+    return (
+      totalIncome: income,
+      totalExpense: expense,
+      expenseByCategory: byCategory,
+      savingsRate: calculateSavingsRate(
+        totalIncome: income,
+        totalExpense: expense,
+      ),
+    );
+  }
+
+  /// Tính dữ liệu cột Thu / Chi 6 tháng gần nhất tính tới `(currentMonth, currentYear)`.
+  static List<({int month, int year, int income, int expense})>
+  calculateLast6MonthsTrend({
+    required Iterable<TransactionModel> transactions,
+    required int currentMonth,
+    required int currentYear,
+  }) {
+    final result = <({int month, int year, int income, int expense})>[];
+    for (var i = 5; i >= 0; i--) {
+      final dt = DateTime(currentYear, currentMonth - i, 1);
+      final m = dt.month;
+      final y = dt.year;
+      final inc = calculateMonthlyIncome(
+        transactions: transactions,
+        month: m,
+        year: y,
+      );
+      final exp = calculateMonthlyExpense(
+        transactions: transactions,
+        month: m,
+        year: y,
+      );
+      result.add((month: m, year: y, income: inc, expense: exp));
+    }
+    return result;
+  }
+
+  /// So sánh chi tiêu tháng `(month, year)` với tháng liền trước.
+  static ({
+    int currentExpense,
+    int previousExpense,
+    int diffAmount,
+    int? diffPercentage,
+  })
+  calculateMonthOverMonthComparison({
+    required Iterable<TransactionModel> transactions,
+    required int month,
+    required int year,
+  }) {
+    final currentExp = calculateMonthlyExpense(
+      transactions: transactions,
+      month: month,
+      year: year,
+    );
+    final prevDate = DateTime(year, month - 1, 1);
+    final prevExp = calculateMonthlyExpense(
+      transactions: transactions,
+      month: prevDate.month,
+      year: prevDate.year,
+    );
+    final diff = currentExp - prevExp;
+    final int? pct = prevExp > 0 ? ((diff * 100) / prevExp).round() : null;
+
+    return (
+      currentExpense: currentExp,
+      previousExpense: prevExp,
+      diffAmount: diff,
+      diffPercentage: pct,
+    );
+  }
+
   /// Tính tiến độ ngân sách của 1 danh mục trong tháng/năm.
   /// Chỉ tính giao dịch CHI của đúng danh mục, tháng, năm.
   /// Cảnh báo vàng từ 80%, đỏ từ 100%; thanh tiến độ giới hạn 100% nhưng vẫn hiển thị số vượt.
