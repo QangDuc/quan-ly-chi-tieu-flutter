@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../domain/models/domain_models.dart';
 import '../../features/accounts/presentation/accounts_screen.dart';
 import '../../features/budgets/presentation/budgets_screen.dart';
 import '../../features/categories/presentation/categories_screen.dart';
@@ -66,7 +67,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: rootNavigatorKey,
         path: '/transactions/add',
         name: 'transaction_add',
-        builder: (context, state) => const TransactionFormScreen(),
+        builder: (context, state) {
+          final existing = state.extra is TransactionModel
+              ? state.extra as TransactionModel
+              : null;
+          return TransactionFormScreen(existingTransaction: existing);
+        },
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
