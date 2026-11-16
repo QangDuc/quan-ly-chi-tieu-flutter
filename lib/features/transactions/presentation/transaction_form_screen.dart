@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
@@ -10,6 +11,7 @@ import '../../../core/utils/currency_formatter.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
 import '../../../domain/services/finance_calculator.dart';
+import '../services/receipt_ocr_service.dart';
 import 'widgets/amount_keypad.dart';
 
 class TransactionFormScreen extends ConsumerStatefulWidget {
@@ -73,7 +75,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     final accounts = accountsAsync.value ?? const <AccountModel>[];
     final allCategories = categoriesAsync.value ?? const <CategoryModel>[];
 
-    // Khởi tạo mặc định ví và danh mục nếu chưa chọn
     if (_selectedAccountId == null && accounts.isNotEmpty) {
       _selectedAccountId = accounts.first.id;
     }
@@ -118,15 +119,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         actions: [
           TextButton.icon(
             key: const Key('scan_receipt_button'),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Tính năng Quét hóa đơn OCR (ML Kit) sẽ được kích hoạt đầy đủ ở Giai đoạn 7.',
-                  ),
-                ),
-              );
-            },
+            onPressed: () => _showOcrSourceSheet(context),
             icon: const Icon(Icons.document_scanner_outlined),
             label: const Text('Quét hóa đơn'),
           ),
@@ -375,6 +368,156 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     );
   }
 
+  Future<void> _showOcrSourceSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.camera_alt_outlined),
+                title: const Text('Chụp ảnh hóa đơn (Camera)'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  await _scanWithMlKit(context, ImageSource.camera);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Chọn ảnh hóa đơn từ thư viện'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  await _scanWithMlKit(context, ImageSource.gallery);
+                },
+              ),
+              ListTile(
+                key: const Key('ocr_paste_text_option'),
+                leading: const Icon(Icons.text_snippet_outlined),
+                title: const Text('Nhập / Dán văn bản hóa đơn để trích xuất'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  await _showPasteReceiptTextDialog(context);
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _scanWithMlKit(BuildContext context, ImageSource source) async {
+    try {
+      final result = await ReceiptOcrService.scanFromImageSource(source);
+      if (result != null && context.mounted) {
+        await _showConfirmOcrResultDialog(context, result);
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Lỗi nhận diện hóa đơn ML Kit: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _showPasteReceiptTextDialog(BuildContext context) async {
+    final textController = TextEditingController(
+      text: 'SIÊU THỊ CO.OPMART\nNgày: 16/11/2026\nSữa tươi: 45.000\nBánh mì: 35.000\nThành tiền: 280.000 đ',
+    );
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Trích xuất hóa đơn OCR'),
+        content: TextField(
+          key: const Key('ocr_raw_text_input'),
+          controller: textController,
+          maxLines: 6,
+          decoration: const InputDecoration(
+            labelText: 'Nội dung văn bản hóa đơn',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            key: const Key('parse_ocr_text_button'),
+            onPressed: () {
+              final parsed = ReceiptOcrService.parseReceiptText(
+                textController.text,
+              );
+              Navigator.of(ctx).pop();
+              _showConfirmOcrResultDialog(context, parsed);
+            },
+            child: const Text('Phân tích'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showConfirmOcrResultDialog(
+    BuildContext context,
+    ParsedReceiptResult result,
+  ) async {
+    final dateFmt = DateFormat('dd/MM/yyyy');
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xác nhận thông tin hóa đơn'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Tổng / Thành tiền tìm thấy: ${result.amount != null ? CurrencyFormatter.formatVnd(result.amount!) : "Không tìm thấy"}',
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Ngày hóa đơn: ${result.date != null ? dateFmt.format(result.date!) : "Giữ nguyên ngày hiện tại"}',
+            ),
+            const SizedBox(height: 8),
+            Text('Ghi chú gợi ý: ${result.suggestedNote ?? ""}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            key: const Key('apply_ocr_result_button'),
+            onPressed: () {
+              setState(() {
+                _selectedType = TransactionType.expense;
+                if (result.amount != null && result.amount! > 0) {
+                  _expression = result.amount.toString();
+                }
+                if (result.date != null) {
+                  _selectedDate = result.date!;
+                }
+                if (result.suggestedNote != null &&
+                    result.suggestedNote!.isNotEmpty) {
+                  _noteController.text = result.suggestedNote!;
+                }
+              });
+              Navigator.of(ctx).pop();
+            },
+            child: const Text('Điền sẵn vào form'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _handleSave(
     BuildContext context,
     List<AccountModel> accounts,
@@ -404,7 +547,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
 
     final repo = ref.read(financeRepositoryProvider);
 
-    // Kiểm tra cảnh báo số dư ví âm đối với Chi tiêu và Chuyển khoản
     if (_selectedType == TransactionType.expense ||
         _selectedType == TransactionType.transfer) {
       final sourceAcc = accounts.where((a) => a.id == accountId).firstOrNull;

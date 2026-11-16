@@ -25,4 +25,10 @@ abstract class FinanceRepository {
   Future<List<BudgetModel>> getBudgetsByMonth(int month, int year);
   Future<void> saveBudget(BudgetModel budget);
   Future<void> softDeleteBudget(String budgetId, {DateTime? now});
+
+  // Recurring Rules
+  Stream<List<RecurringRuleModel>> watchActiveRecurringRules();
+  Future<List<RecurringRuleModel>> getActiveRecurringRules();
+  Future<void> saveRecurringRule(RecurringRuleModel rule);
+  Future<void> softDeleteRecurringRule(String ruleId, {DateTime? now});
 }

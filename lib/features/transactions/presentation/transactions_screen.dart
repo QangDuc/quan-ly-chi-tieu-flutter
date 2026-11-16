@@ -7,6 +7,7 @@ import '../../../core/providers/finance_providers.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
+import 'recurring_rules_screen.dart';
 import 'transaction_form_screen.dart';
 
 class TransactionsScreen extends ConsumerStatefulWidget {
@@ -46,6 +47,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       appBar: AppBar(
         title: const Text('Giao dịch'),
         actions: [
+          IconButton(
+            key: const Key('open_recurring_rules_button'),
+            tooltip: 'Giao dịch định kỳ',
+            icon: const Icon(Icons.repeat),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const RecurringRulesScreen()),
+              );
+            },
+          ),
           IconButton(
             key: const Key('add_tx_appbar_button'),
             tooltip: 'Thêm giao dịch',

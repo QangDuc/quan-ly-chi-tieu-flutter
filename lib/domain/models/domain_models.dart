@@ -49,6 +49,23 @@ enum CategoryType {
   }
 }
 
+enum RecurringFrequency {
+  daily('daily', 'Hàng ngày'),
+  weekly('weekly', 'Hàng tuần'),
+  monthly('monthly', 'Hàng tháng');
+
+  final String value;
+  final String label;
+  const RecurringFrequency(this.value, this.label);
+
+  static RecurringFrequency fromValue(String value) {
+    return RecurringFrequency.values.firstWhere(
+      (e) => e.value == value,
+      orElse: () => RecurringFrequency.monthly,
+    );
+  }
+}
+
 enum BudgetAlertLevel {
   normal, // < 80%
   warning80, // >= 80% và < 100% (Vàng #A16207)
@@ -164,6 +181,38 @@ class BudgetModel {
     required this.year,
     this.notified80 = false,
     this.notified100 = false,
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+  });
+
+  bool get isDeleted => deletedAt != null;
+}
+
+class RecurringRuleModel {
+  final String id;
+  final TransactionType type; // expense hoặc income
+  final int amount;
+  final String accountId;
+  final String? categoryId;
+  final String? note;
+  final RecurringFrequency frequency;
+  final DateTime nextRunDate;
+  final bool isActive;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime? deletedAt;
+
+  const RecurringRuleModel({
+    required this.id,
+    required this.type,
+    required this.amount,
+    required this.accountId,
+    this.categoryId,
+    this.note,
+    required this.frequency,
+    required this.nextRunDate,
+    this.isActive = true,
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,

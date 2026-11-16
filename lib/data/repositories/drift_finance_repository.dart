@@ -73,6 +73,23 @@ class DriftFinanceRepository implements FinanceRepository {
     );
   }
 
+  RecurringRuleModel _mapRecurringRule(RecurringRule row) {
+    return RecurringRuleModel(
+      id: row.id,
+      type: TransactionType.fromValue(row.type),
+      amount: row.amount,
+      accountId: row.accountId,
+      categoryId: row.categoryId,
+      note: row.note,
+      frequency: RecurringFrequency.fromValue(row.frequency),
+      nextRunDate: row.nextRunDate,
+      isActive: row.isActive,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      deletedAt: row.deletedAt,
+    );
+  }
+
   @override
   Stream<List<AccountModel>> watchActiveAccounts() {
     return _db.accountsDao.watchActiveAccounts().map(
@@ -249,6 +266,47 @@ class DriftFinanceRepository implements FinanceRepository {
   @override
   Future<void> softDeleteBudget(String budgetId, {DateTime? now}) {
     return _db.budgetsDao.softDeleteBudget(budgetId, now ?? DateTime.now());
+  }
+
+  @override
+  Stream<List<RecurringRuleModel>> watchActiveRecurringRules() {
+    return _db.recurringRulesDao.watchActiveRules().map(
+      (rows) => rows.map(_mapRecurringRule).toList(),
+    );
+  }
+
+  @override
+  Future<List<RecurringRuleModel>> getActiveRecurringRules() async {
+    final rows = await _db.recurringRulesDao.getActiveRules();
+    return rows.map(_mapRecurringRule).toList();
+  }
+
+  @override
+  Future<void> saveRecurringRule(RecurringRuleModel rule) {
+    if (rule.amount <= 0) {
+      throw ArgumentError('Số tiền định kỳ phải lớn hơn 0');
+    }
+    return _db.recurringRulesDao.upsertRule(
+      RecurringRulesCompanion(
+        id: Value(rule.id),
+        type: Value(rule.type.value),
+        amount: Value(rule.amount),
+        accountId: Value(rule.accountId),
+        categoryId: Value(rule.categoryId),
+        note: Value(rule.note),
+        frequency: Value(rule.frequency.value),
+        nextRunDate: Value(rule.nextRunDate),
+        isActive: Value(rule.isActive),
+        createdAt: Value(rule.createdAt),
+        updatedAt: Value(rule.updatedAt),
+        deletedAt: Value(rule.deletedAt),
+      ),
+    );
+  }
+
+  @override
+  Future<void> softDeleteRecurringRule(String ruleId, {DateTime? now}) {
+    return _db.recurringRulesDao.softDeleteRule(ruleId, now ?? DateTime.now());
   }
 }
 

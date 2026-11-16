@@ -23,6 +23,12 @@ final activeTransactionsStreamProvider = StreamProvider<List<TransactionModel>>(
   },
 );
 
+final activeRecurringRulesStreamProvider =
+    StreamProvider<List<RecurringRuleModel>>((ref) {
+      final repo = ref.watch(financeRepositoryProvider);
+      return repo.watchActiveRecurringRules();
+    });
+
 /// Ngày tham chiếu hiện tại (mặc định là DateTime.now(), có thể override trong test)
 final currentReferenceDateProvider = Provider<DateTime>((ref) {
   return DateTime.now();
