@@ -5,7 +5,12 @@ import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/finance_providers.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/state_widgets.dart';
 import '../../../domain/models/domain_models.dart';
 import '../../../domain/services/finance_calculator.dart';
 import '../services/report_export_service.dart';
@@ -30,32 +35,48 @@ class ReportsScreen extends ConsumerStatefulWidget {
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   ReportFilterPeriod _selectedPeriod = ReportFilterPeriod.month;
   DateTimeRange? _customRange;
+  int _periodOffset = 0;
+  int _touchedPieIndex = -1;
 
-  ({DateTime start, DateTime end}) _resolveDateRange(DateTime refDate) {
+  DateTime _shiftedReference(DateTime base) {
     switch (_selectedPeriod) {
       case ReportFilterPeriod.week:
-        final weekday = refDate.weekday;
+        return base.add(Duration(days: 7 * _periodOffset));
+      case ReportFilterPeriod.month:
+        return DateTime(base.year, base.month + _periodOffset, base.day);
+      case ReportFilterPeriod.year:
+        return DateTime(base.year + _periodOffset, base.month, base.day);
+      case ReportFilterPeriod.custom:
+        return base;
+    }
+  }
+
+  ({DateTime start, DateTime end}) _resolveDateRange(DateTime refDate) {
+    final anchor = _shiftedReference(refDate);
+    switch (_selectedPeriod) {
+      case ReportFilterPeriod.week:
+        final weekday = anchor.weekday;
         final start = DateTime(
-          refDate.year,
-          refDate.month,
-          refDate.day,
+          anchor.year,
+          anchor.month,
+          anchor.day,
         ).subtract(Duration(days: weekday - 1));
         final end = start.add(const Duration(days: 6));
         return (start: start, end: end);
       case ReportFilterPeriod.month:
-        final start = DateTime(refDate.year, refDate.month, 1);
-        final end = DateTime(refDate.year, refDate.month + 1, 0);
+        final start = DateTime(anchor.year, anchor.month, 1);
+        final end = DateTime(anchor.year, anchor.month + 1, 0);
         return (start: start, end: end);
       case ReportFilterPeriod.year:
-        final start = DateTime(refDate.year, 1, 1);
-        final end = DateTime(refDate.year, 12, 31);
+        final start = DateTime(anchor.year, 1, 1);
+        final end = DateTime(anchor.year, 12, 31);
         return (start: start, end: end);
       case ReportFilterPeriod.custom:
         if (_customRange != null) {
           return (start: _customRange!.start, end: _customRange!.end);
         }
-        final start = DateTime(refDate.year, refDate.month, 1);
-        final end = DateTime(refDate.year, refDate.month + 1, 0);
+        final start = DateTime(anchor.year, anchor.month, 1);
+        final end = DateTime(anchor.year, anchor.month + 1, 0);
         return (start: start, end: end);
     }
   }
@@ -74,6 +95,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final accountMap = {for (final a in accounts) a.id: a};
     final categoryMap = {for (final c in categories) c.id: c};
 
+    final anchor = _shiftedReference(refDate);
     final range = _resolveDateRange(refDate);
     final summary = FinanceCalculator.calculateRangeSummary(
       transactions: transactions,
@@ -82,16 +104,18 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     );
     final trend6Months = FinanceCalculator.calculateLast6MonthsTrend(
       transactions: transactions,
-      currentMonth: refDate.month,
-      currentYear: refDate.year,
+      currentMonth: anchor.month,
+      currentYear: anchor.year,
     );
     final momComparison = FinanceCalculator.calculateMonthOverMonthComparison(
       transactions: transactions,
-      month: refDate.month,
-      year: refDate.year,
+      month: anchor.month,
+      year: anchor.year,
     );
 
     final dateFmt = DateFormat('dd/MM/yyyy');
+    final pieEntries = summary.expenseByCategory.entries.toList();
+    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -121,10 +145,21 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
         ],
       ),
-      body: transactionsAsync.isLoading
-          ? const Center(child: CircularProgressIndicator())
+      body: transactionsAsync.hasError
+          ? ErrorState(
+              message: 'Không thể tải dữ liệu báo cáo.',
+              onRetry: () => ref.invalidate(activeTransactionsStreamProvider),
+            )
+          : transactionsAsync.isLoading
+          ? const LoadingPlaceholder()
           : ListView(
-              padding: const EdgeInsets.all(16),
+              key: const PageStorageKey<String>('reports_scroll'),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.md,
+                AppSpacing.md,
+                96,
+              ),
               children: [
                 // 1. Bộ lọc thời gian: Tuần / Tháng / Năm / Tùy chọn
                 SegmentedButton<ReportFilterPeriod>(
@@ -152,31 +187,58 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         setState(() {
                           _selectedPeriod = next;
                           _customRange = picked;
+                          _periodOffset = 0;
                         });
                       }
                     } else {
-                      setState(() => _selectedPeriod = next);
+                      setState(() {
+                        _selectedPeriod = next;
+                        _periodOffset = 0;
+                      });
                     }
                   },
                 ),
-                const SizedBox(height: 8),
-                Center(
-                  child: Text(
-                    'Kỳ báo cáo: ${dateFmt.format(range.start)} – ${dateFmt.format(range.end)}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondaryLight,
+                const SizedBox(height: AppSpacing.sm),
+
+                // Mũi tên chuyển kỳ báo cáo
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      key: const Key('report_prev_period_button'),
+                      tooltip: 'Kỳ trước',
+                      onPressed: _selectedPeriod == ReportFilterPeriod.custom
+                          ? null
+                          : () => setState(() => _periodOffset -= 1),
+                      icon: const Icon(Icons.chevron_left),
                     ),
-                  ),
+                    Flexible(
+                      child: Text(
+                        'Kỳ báo cáo: ${dateFmt.format(range.start)} – ${dateFmt.format(range.end)}',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('report_next_period_button'),
+                      tooltip: 'Kỳ sau',
+                      onPressed: _selectedPeriod == ReportFilterPeriod.custom
+                          ? null
+                          : () => setState(() => _periodOffset += 1),
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
 
                 // 2. Thẻ Tổng hợp Thu / Chi & Tỷ lệ tiết kiệm
                 Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: AppSpacing.balanceCardPadding,
                   decoration: BoxDecoration(
                     color: AppColors.balanceCardBackground,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(
+                      AppSpacing.balanceCardRadius,
+                    ),
                   ),
                   child: Column(
                     children: [
@@ -189,21 +251,23 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                 const Text(
                                   'Tổng thu',
                                   style: TextStyle(
-                                    color: Colors.white70,
+                                    color: AppColors.onBalanceCardMuted,
                                     fontSize: 13,
                                   ),
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: AppSpacing.xxs),
                                 Text(
                                   CurrencyFormatter.formatVnd(
                                     summary.totalIncome,
                                   ),
                                   key: const Key('report_total_income_text'),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                  style:
+                                      AppTheme.tabularStyle(
+                                        theme.textTheme.titleMedium,
+                                      ).copyWith(
+                                        color: AppColors.onBalanceCard,
+                                        fontSize: 18,
+                                      ),
                                 ),
                               ],
                             ),
@@ -215,46 +279,55 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                 const Text(
                                   'Tổng chi',
                                   style: TextStyle(
-                                    color: Colors.white70,
+                                    color: AppColors.onBalanceCardMuted,
                                     fontSize: 13,
                                   ),
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: AppSpacing.xxs),
                                 Text(
                                   CurrencyFormatter.formatVnd(
                                     summary.totalExpense,
                                   ),
                                   key: const Key('report_total_expense_text'),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                  style:
+                                      AppTheme.tabularStyle(
+                                        theme.textTheme.titleMedium,
+                                      ).copyWith(
+                                        color: AppColors.onBalanceCard,
+                                        fontSize: 18,
+                                      ),
                                 ),
                               ],
                             ),
                           ),
                         ],
                       ),
-                      const Divider(color: Colors.white24, height: 24),
+                      const Divider(
+                        color: AppColors.onBalanceCardDivider,
+                        height: 24,
+                      ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Tỷ lệ tiết kiệm ((Thu − Chi) ÷ Thu)',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 13,
+                          const Expanded(
+                            child: Text(
+                              'Tỷ lệ tiết kiệm ((Thu − Chi) ÷ Thu)',
+                              style: TextStyle(
+                                color: AppColors.onBalanceCardMuted,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                           Text(
                             summary.savingsRate.displayText,
                             key: const Key('report_savings_rate_text'),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style:
+                                AppTheme.tabularStyle(
+                                  theme.textTheme.titleLarge,
+                                ).copyWith(
+                                  color: AppColors.onBalanceCard,
+                                  fontSize: 22,
+                                ),
                           ),
                         ],
                       ),
@@ -262,201 +335,278 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   ),
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
 
                 // 3. Thẻ So sánh chi tiêu với tháng trước
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          backgroundColor: AppColors.info.withValues(
-                            alpha: 0.12,
-                          ),
-                          foregroundColor: AppColors.info,
-                          child: const Icon(Icons.compare_arrows),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'So sánh chi tiêu với tháng trước',
-                                style: TextStyle(fontWeight: FontWeight.w700),
+                AppCard(
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: AppColors.infoFor(context)
+                            .withValues(alpha: 0.14),
+                        foregroundColor: AppColors.infoFor(context),
+                        child: const Icon(Icons.compare_arrows),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'So sánh chi tiêu với tháng trước',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: AppSpacing.xxs),
+                            Text(
+                              momComparison.previousExpense == 0
+                                  ? 'Tháng trước: 0 ₫ • Tháng này: ${CurrencyFormatter.formatVnd(momComparison.currentExpense)}'
+                                  : 'Chênh lệch: ${momComparison.diffAmount >= 0 ? '+' : ''}${CurrencyFormatter.formatVnd(momComparison.diffAmount)} (${momComparison.diffPercentage}%)',
+                              style: AppTheme.tabularStyle(
+                                const TextStyle(fontSize: 13),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                momComparison.previousExpense == 0
-                                    ? 'Tháng trước: 0 ₫ • Tháng này: ${CurrencyFormatter.formatVnd(momComparison.currentExpense)}'
-                                    : 'Chênh lệch: ${momComparison.diffAmount >= 0 ? '+' : ''}${CurrencyFormatter.formatVnd(momComparison.diffAmount)} (${momComparison.diffPercentage}%)',
-                                style: const TextStyle(fontSize: 13),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
 
                 const SizedBox(height: 20),
 
-                // 4. Biểu đồ tròn Chi theo danh mục (fl_chart PieChart)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Cơ cấu chi tiêu theo danh mục',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                // 4. Biểu đồ tròn Chi theo danh mục (chạm vào lát hiện tooltip)
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Cơ cấu chi tiêu theo danh mục',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      if (pieEntries.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(AppSpacing.lg),
+                          child: Center(
+                            child: Text('Chưa có dữ liệu chi tiêu trong kỳ.'),
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (summary.expenseByCategory.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Center(
-                              child: Text('Chưa có dữ liệu chi tiêu trong kỳ.'),
-                            ),
-                          )
-                        else ...[
-                          SizedBox(
+                        )
+                      else ...[
+                        if (_touchedPieIndex >= 0 &&
+                            _touchedPieIndex < pieEntries.length) ...[
+                          Builder(
+                            builder: (context) {
+                              final touched = pieEntries[_touchedPieIndex];
+                              final cat = categoryMap[touched.key];
+                              final pct = summary.totalExpense > 0
+                                  ? ((touched.value * 100) /
+                                            summary.totalExpense)
+                                        .round()
+                                  : 0;
+                              return Container(
+                                margin: const EdgeInsets.only(
+                                  bottom: AppSpacing.sm,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: AppSpacing.sm,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      theme.colorScheme.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(
+                                    AppSpacing.inputRadius,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        '${cat?.name ?? 'Danh mục'} ($pct%)',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                    MoneyText(
+                                      amount: touched.value,
+                                      type: TransactionType.expense,
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                        Semantics(
+                          label:
+                              'Biểu đồ tròn cơ cấu chi tiêu theo danh mục, tổng chi ${CurrencyFormatter.formatVnd(summary.totalExpense)}',
+                          child: SizedBox(
                             height: 200,
                             child: PieChart(
                               PieChartData(
                                 centerSpaceRadius: 40,
                                 sectionsSpace: 2,
-                                sections: summary.expenseByCategory.entries.map(
-                                  (entry) {
-                                    final cat = categoryMap[entry.key];
-                                    final color = Color(
-                                      cat?.colorValue ?? 0xFF0F7B5F,
-                                    );
-                                    final pct = summary.totalExpense > 0
-                                        ? ((entry.value * 100) /
-                                                  summary.totalExpense)
-                                              .round()
-                                        : 0;
-                                    return PieChartSectionData(
-                                      color: color,
-                                      value: entry.value.toDouble(),
-                                      title: '$pct%',
-                                      radius: 54,
-                                      titleStyle: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 12,
-                                      ),
-                                    );
+                                pieTouchData: PieTouchData(
+                                  touchCallback: (event, response) {
+                                    setState(() {
+                                      if (!event.isInterestedForInteractions ||
+                                          response == null ||
+                                          response.touchedSection == null) {
+                                        _touchedPieIndex = -1;
+                                        return;
+                                      }
+                                      _touchedPieIndex = response
+                                          .touchedSection!
+                                          .touchedSectionIndex;
+                                    });
                                   },
-                                ).toList(),
+                                ),
+                                sections: List.generate(pieEntries.length, (i) {
+                                  final entry = pieEntries[i];
+                                  final cat = categoryMap[entry.key];
+                                  final color = Color(
+                                    cat?.colorValue ??
+                                        AppColors.primary.toARGB32(),
+                                  );
+                                  final isTouched = i == _touchedPieIndex;
+                                  final pct = summary.totalExpense > 0
+                                      ? ((entry.value * 100) /
+                                                summary.totalExpense)
+                                            .round()
+                                      : 0;
+                                  return PieChartSectionData(
+                                    color: color,
+                                    value: entry.value.toDouble(),
+                                    title: isTouched
+                                        ? '$pct%\n${CurrencyFormatter.formatNumber(entry.value)}'
+                                        : '$pct%',
+                                    radius: isTouched ? 62 : 54,
+                                    titleStyle: const TextStyle(
+                                      color: AppColors.onPrimary,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12,
+                                    ),
+                                  );
+                                }),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          ...summary.expenseByCategory.entries.map((entry) {
-                            final cat = categoryMap[entry.key];
-                            final color = Color(cat?.colorValue ?? 0xFF0F7B5F);
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 12,
-                                          height: 12,
-                                          decoration: BoxDecoration(
-                                            color: color,
-                                            shape: BoxShape.circle,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        ...pieEntries.map((entry) {
+                          final cat = categoryMap[entry.key];
+                          final color = Color(
+                            cat?.colorValue ?? AppColors.primary.toARGB32(),
+                          );
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.xxs,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 12,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                          color: color,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      Expanded(
+                                        child: Text(
+                                          cat?.name ?? 'Danh mục',
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text(
-                                            cat?.name ?? 'Danh mục',
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
-                                  Text(
-                                    CurrencyFormatter.formatVnd(entry.value),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
-                        ],
+                                ),
+                                MoneyText(amount: entry.value, showSign: false),
+                              ],
+                            ),
+                          );
+                        }),
                       ],
-                    ),
+                    ],
                   ),
                 ),
 
                 const SizedBox(height: 20),
 
-                // 5. Biểu đồ cột Thu / Chi 6 tháng gần nhất (fl_chart BarChart)
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Xu hướng Thu / Chi 6 tháng gần nhất',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
+                // 5. Biểu đồ cột Thu / Chi 6 tháng gần nhất (có tooltip khi chạm cột + Semantics)
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Xu hướng Thu / Chi 6 tháng gần nhất',
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        children: [
+                          Container(
+                            width: 12,
+                            height: 12,
+                            color: AppColors.incomeFor(context),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Container(
-                              width: 12,
-                              height: 12,
-                              color: AppColors.income,
-                            ),
-                            const SizedBox(width: 6),
-                            const Text(
-                              'Thu nhập',
-                              style: TextStyle(fontSize: 12),
-                            ),
-                            const SizedBox(width: 16),
-                            Container(
-                              width: 12,
-                              height: 12,
-                              color: AppColors.expense,
-                            ),
-                            const SizedBox(width: 6),
-                            const Text(
-                              'Chi tiêu',
-                              style: TextStyle(fontSize: 12),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        SizedBox(
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Thu nhập',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Container(
+                            width: 12,
+                            height: 12,
+                            color: AppColors.expenseFor(context),
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Chi tiêu',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Semantics(
+                        label: 'Biểu đồ cột xu hướng thu và chi trong 6 tháng gần nhất',
+                        child: SizedBox(
                           height: 210,
                           child: BarChart(
                             BarChartData(
                               gridData: const FlGridData(show: false),
                               borderData: FlBorderData(show: false),
+                              barTouchData: BarTouchData(
+                                enabled: true,
+                                touchTooltipData: BarTouchTooltipData(
+                                  getTooltipItem:
+                                      (group, groupIndex, rod, rodIndex) {
+                                        final item = trend6Months[groupIndex];
+                                        final label = rodIndex == 0
+                                            ? 'Thu T${item.month}'
+                                            : 'Chi T${item.month}';
+                                        return BarTooltipItem(
+                                          '$label\n${CurrencyFormatter.formatVnd(rod.toY.round())}',
+                                          const TextStyle(
+                                            color: AppColors.onPrimary,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12,
+                                          ),
+                                        );
+                                      },
+                                ),
+                              ),
                               titlesData: FlTitlesData(
                                 leftTitles: const AxisTitles(
                                   sideTitles: SideTitles(showTitles: false),
@@ -497,13 +647,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                   barRods: [
                                     BarChartRodData(
                                       toY: item.income.toDouble(),
-                                      color: AppColors.income,
+                                      color: AppColors.incomeFor(context),
                                       width: 10,
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     BarChartRodData(
                                       toY: item.expense.toDouble(),
-                                      color: AppColors.expense,
+                                      color: AppColors.expenseFor(context),
                                       width: 10,
                                       borderRadius: BorderRadius.circular(4),
                                     ),
@@ -513,8 +663,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                             ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ],

@@ -82,13 +82,13 @@ class _ExpenseManagerAppState extends ConsumerState<ExpenseManagerApp>
                     const Icon(
                       Icons.lock_outline,
                       size: 64,
-                      color: Colors.white,
+                      color: AppColors.onBalanceCard,
                     ),
                     const SizedBox(height: 16),
                     Text(
                       AppStrings.appLockedTitle(locale),
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppColors.onBalanceCard,
                         fontSize: 20,
                         fontWeight: FontWeight.w700,
                       ),

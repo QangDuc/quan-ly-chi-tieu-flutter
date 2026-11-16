@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -7,7 +8,10 @@ import 'package:uuid/uuid.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/finance_providers.dart';
 import '../../../core/services/budget_notification_service.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
 import '../../../domain/services/finance_calculator.dart';
@@ -32,8 +36,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   String? _selectedCategoryId;
   late DateTime _selectedDate;
   late final TextEditingController _noteController;
-  String? _errorText;
+  final FocusNode _noteFocusNode = FocusNode();
   bool _showKeypad = true;
+  bool _hasInteractedWithAmount = false;
 
   @override
   void initState() {
@@ -46,24 +51,30 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     _selectedCategoryId = tx?.categoryId;
     _selectedDate = tx?.transactionDate ?? DateTime.now();
     _noteController = TextEditingController(text: tx?.note ?? '');
+    _noteFocusNode.addListener(() {
+      if (_noteFocusNode.hasFocus && _showKeypad) {
+        setState(() => _showKeypad = false);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _noteFocusNode.dispose();
     _noteController.dispose();
     super.dispose();
   }
 
   int get _evaluatedAmount => AmountExpressionEvaluator.evaluate(_expression);
 
-  Color get _typeColor {
+  Color _typeColor(BuildContext context) {
     switch (_selectedType) {
       case TransactionType.expense:
-        return AppColors.expense;
+        return AppColors.expenseFor(context);
       case TransactionType.income:
-        return AppColors.income;
+        return AppColors.incomeFor(context);
       case TransactionType.transfer:
-        return AppColors.info;
+        return AppColors.infoFor(context);
     }
   }
 
@@ -111,62 +122,122 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       _selectedCategoryId = null;
     }
 
+    final amount = _evaluatedAmount;
+    final accountId = _selectedAccountId ?? '';
+    final toAccountId = _selectedType == TransactionType.transfer
+        ? _selectedToAccountId
+        : null;
+    final categoryId = _selectedType == TransactionType.transfer
+        ? null
+        : _selectedCategoryId;
+
+    // Kiểm tra hợp lệ trực tiếp để hiện lỗi ngay dưới trường & bật/tắt nút Lưu
+    final String? amountError = (_hasInteractedWithAmount && amount <= 0)
+        ? 'Số tiền giao dịch phải lớn hơn 0'
+        : null;
+    final String? transferAccountError =
+        (_selectedType == TransactionType.transfer &&
+            accounts.isNotEmpty &&
+            accountId == toAccountId)
+        ? 'Ví nguồn và ví đích không được trùng nhau'
+        : null;
+    final String? categoryError =
+        (_selectedType != TransactionType.transfer &&
+            filteredCategories.isNotEmpty &&
+            categoryId == null)
+        ? 'Vui lòng chọn danh mục thu/chi'
+        : null;
+
+    final validationError = FinanceCalculator.validateTransaction(
+      type: _selectedType,
+      amount: amount,
+      accountId: accountId,
+      toAccountId: toAccountId,
+      categoryId: categoryId,
+      transactionDate: _selectedDate,
+    );
+    final isFormValid = validationError == null;
+
     final isEditing = widget.existingTransaction != null;
+    final accentColor = _typeColor(context);
+    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(isEditing ? 'Sửa giao dịch' : 'Thêm giao dịch'),
         actions: [
-          TextButton.icon(
-            key: const Key('scan_receipt_button'),
-            onPressed: () => _showOcrSourceSheet(context),
-            icon: const Icon(Icons.document_scanner_outlined),
-            label: const Text('Quét hóa đơn'),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.sm),
+            child: FilledButton.tonalIcon(
+              key: const Key('scan_receipt_button'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, AppSpacing.minTouchTarget),
+              ),
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                _showOcrSourceSheet(context);
+              },
+              icon: const Icon(Icons.document_scanner_outlined, size: 18),
+              label: const Text('Quét hóa đơn'),
+            ),
           ),
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: AppSpacing.screenPadding,
         children: [
           // 1. Chọn loại giao dịch: Chi / Thu / Chuyển khoản
           SegmentedButton<TransactionType>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              padding: WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+              ),
+              textStyle: WidgetStatePropertyAll(
+                TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
             segments: const [
               ButtonSegment(
                 value: TransactionType.expense,
-                label: Text('Chi tiêu'),
-                icon: Icon(Icons.arrow_upward),
+                label: Text('Chi tiêu', maxLines: 1),
               ),
               ButtonSegment(
                 value: TransactionType.income,
-                label: Text('Thu nhập'),
-                icon: Icon(Icons.arrow_downward),
+                label: Text('Thu nhập', maxLines: 1),
               ),
               ButtonSegment(
                 value: TransactionType.transfer,
-                label: Text('Chuyển khoản'),
-                icon: Icon(Icons.swap_horiz),
+                label: Text('Chuyển khoản', maxLines: 1),
               ),
             ],
             selected: {_selectedType},
             onSelectionChanged: (selection) {
               setState(() {
                 _selectedType = selection.first;
-                _errorText = null;
               });
             },
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
 
-          // 2. Khung hiển thị Số tiền và Biểu thức đang tính
+          // 2. Khung hiển thị Số tiền lớn ở trên và Biểu thức đang tính
           InkWell(
-            onTap: () => setState(() => _showKeypad = !_showKeypad),
-            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              FocusScope.of(context).unfocus();
+              setState(() => _showKeypad = !_showKeypad);
+            },
+            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
             child: Container(
-              padding: const EdgeInsets.all(16),
+              padding: AppSpacing.cardPadding,
               decoration: BoxDecoration(
-                color: _typeColor.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _typeColor.withValues(alpha: 0.3)),
+                color: accentColor.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+                border: Border.all(
+                  color: amountError != null
+                      ? theme.colorScheme.error
+                      : accentColor.withValues(alpha: 0.3),
+                ),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -174,20 +245,25 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Số tiền (${_selectedType.label})',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: _typeColor,
+                      Expanded(
+                        child: Text(
+                          'Số tiền (${_selectedType.label})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: accentColor,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: AppSpacing.sm),
                       Icon(
                         _showKeypad
                             ? Icons.keyboard_hide_outlined
                             : Icons.calculate_outlined,
                         size: 20,
-                        color: _typeColor,
+                        color: accentColor,
                       ),
                     ],
                   ),
@@ -196,24 +272,30 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                     Text(
                       AmountExpressionEvaluator.formatExpression(_expression),
                       key: const Key('expression_display_text'),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        color: AppColors.textSecondaryLight,
-                      ),
+                      style: AppTheme.tabularStyle(theme.textTheme.bodyLarge)
+                          .copyWith(color: theme.colorScheme.onSurfaceVariant),
                     ),
                   Text(
-                    CurrencyFormatter.formatVnd(_evaluatedAmount),
+                    CurrencyFormatter.formatVnd(amount),
                     key: const Key('evaluated_amount_text'),
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.w700,
-                      color: _typeColor,
-                    ),
+                    style: AppTheme.tabularStyle(theme.textTheme.headlineMedium)
+                        .copyWith(color: accentColor),
                   ),
                 ],
               ),
             ),
           ),
+          if (amountError != null) ...[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              amountError,
+              style: TextStyle(
+                color: theme.colorScheme.error,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
 
           if (_showKeypad) ...[
             const SizedBox(height: 12),
@@ -221,14 +303,14 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               expression: _expression,
               onExpressionChanged: (newExp) {
                 setState(() {
+                  _hasInteractedWithAmount = true;
                   _expression = newExp;
-                  _errorText = null;
                 });
               },
             ),
           ],
 
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
 
           // 3. Chọn Ví nguồn (và Ví đích nếu là Chuyển khoản)
           if (accounts.isNotEmpty)
@@ -239,7 +321,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 labelText: _selectedType == TransactionType.transfer
                     ? 'Từ ví (Ví nguồn)'
                     : 'Ví giao dịch',
-                border: const OutlineInputBorder(),
               ),
               items: accounts
                   .map(
@@ -247,10 +328,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   )
                   .toList(),
               onChanged: (val) {
-                setState(() {
-                  _selectedAccountId = val;
-                  _errorText = null;
-                });
+                FocusScope.of(context).unfocus();
+                setState(() => _selectedAccountId = val);
               },
             ),
 
@@ -260,37 +339,43 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
             DropdownButtonFormField<String>(
               key: ValueKey('dest_acc_$_selectedToAccountId'),
               initialValue: _selectedToAccountId,
-              decoration: const InputDecoration(
-                labelText: 'Đến ví (Ví đích)',
-                border: OutlineInputBorder(),
-              ),
+              decoration: const InputDecoration(labelText: 'Đến ví (Ví đích)'),
               items: accounts
                   .map(
                     (a) => DropdownMenuItem(value: a.id, child: Text(a.name)),
                   )
                   .toList(),
               onChanged: (val) {
-                setState(() {
-                  _selectedToAccountId = val;
-                  _errorText = null;
-                });
+                FocusScope.of(context).unfocus();
+                setState(() => _selectedToAccountId = val);
               },
             ),
+            if (transferAccountError != null) ...[
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                transferAccountError,
+                style: TextStyle(
+                  color: theme.colorScheme.error,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ],
 
-          // 4. Chọn Danh mục (chỉ hiện khi là Chi hoặc Thu)
+          // 4. Chọn Danh mục (ChoiceChip, chỉ hiện khi là Chi hoặc Thu)
           if (_selectedType != TransactionType.transfer) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.md),
             Text(
               _selectedType == TransactionType.expense
                   ? 'Danh mục Chi tiêu'
                   : 'Danh mục Thu nhập',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
               children: filteredCategories.map((cat) {
                 final isSelected = cat.id == _selectedCategoryId;
                 return ChoiceChip(
@@ -298,26 +383,37 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   label: Text(cat.name),
                   selected: isSelected,
                   onSelected: (_) {
-                    setState(() {
-                      _selectedCategoryId = cat.id;
-                      _errorText = null;
-                    });
+                    FocusScope.of(context).unfocus();
+                    setState(() => _selectedCategoryId = cat.id);
                   },
                 );
               }).toList(),
             ),
+            if (categoryError != null) ...[
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                categoryError,
+                style: TextStyle(
+                  color: theme.colorScheme.error,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ],
 
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.md),
 
           // 5. Chọn Ngày giao dịch
-          Card(
+          AppCard(
+            padding: EdgeInsets.zero,
             child: ListTile(
               leading: const Icon(Icons.calendar_today_outlined),
               title: const Text('Ngày giao dịch'),
               subtitle: Text(DateFormat('dd/MM/yyyy').format(_selectedDate)),
               trailing: const Icon(Icons.chevron_right),
               onTap: () async {
+                FocusScope.of(context).unfocus();
                 final picked = await showDatePicker(
                   context: context,
                   initialDate: _selectedDate,
@@ -337,29 +433,21 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           TextField(
             key: const Key('transaction_note_input'),
             controller: _noteController,
+            focusNode: _noteFocusNode,
             decoration: const InputDecoration(
               labelText: 'Ghi chú',
               hintText: 'Nhập nội dung giao dịch...',
-              border: OutlineInputBorder(),
             ),
           ),
 
-          if (_errorText != null) ...[
-            const SizedBox(height: 12),
-            Text(
-              _errorText!,
-              style: const TextStyle(
-                color: AppColors.expense,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-
           const SizedBox(height: 20),
 
+          // Nút Lưu bị vô hiệu hóa cho đến khi form hợp lệ
           FilledButton.icon(
             key: const Key('save_transaction_button'),
-            onPressed: () => _handleSave(context, accounts),
+            onPressed: isFormValid
+                ? () => _handleSave(context, accounts)
+                : null,
             icon: const Icon(Icons.check),
             label: Text(isEditing ? 'Cập nhật giao dịch' : 'Lưu giao dịch'),
           ),
@@ -438,7 +526,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           maxLines: 6,
           decoration: const InputDecoration(
             labelText: 'Nội dung văn bản hóa đơn',
-            border: OutlineInputBorder(),
           ),
         ),
         actions: [
@@ -480,11 +567,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               'Tổng / Thành tiền tìm thấy: ${result.amount != null ? CurrencyFormatter.formatVnd(result.amount!) : "Không tìm thấy"}',
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
             Text(
               'Ngày hóa đơn: ${result.date != null ? dateFmt.format(result.date!) : "Giữ nguyên ngày hiện tại"}',
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
             Text('Ghi chú gợi ý: ${result.suggestedNote ?? ""}'),
           ],
         ),
@@ -498,6 +585,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
             onPressed: () {
               setState(() {
                 _selectedType = TransactionType.expense;
+                _hasInteractedWithAmount = true;
                 if (result.amount != null && result.amount! > 0) {
                   _expression = result.amount.toString();
                 }
@@ -531,20 +619,6 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
         ? null
         : _selectedCategoryId;
 
-    final validationError = FinanceCalculator.validateTransaction(
-      type: _selectedType,
-      amount: amount,
-      accountId: accountId,
-      toAccountId: toAccountId,
-      categoryId: categoryId,
-      transactionDate: _selectedDate,
-    );
-
-    if (validationError != null) {
-      setState(() => _errorText = validationError);
-      return;
-    }
-
     final repo = ref.read(financeRepositoryProvider);
 
     if (_selectedType == TransactionType.expense ||
@@ -575,7 +649,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 FilledButton(
                   key: const Key('confirm_negative_balance_button'),
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.warning,
+                    backgroundColor: AppColors.warningFor(context),
                   ),
                   onPressed: () => Navigator.of(ctx).pop(true),
                   child: const Text('Vẫn lưu'),
@@ -607,6 +681,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     );
 
     await repo.saveTransaction(tx);
+    await HapticFeedback.lightImpact();
+
     if (_selectedType == TransactionType.expense) {
       await ref
           .read(budgetNotificationServiceProvider)

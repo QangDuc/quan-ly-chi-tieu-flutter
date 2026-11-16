@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/theme/app_spacing.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/currency_formatter.dart';
 
 /// Bộ tính biểu thức số nguyên thuần cho bàn phím nhập tiền (+, -, =).
@@ -77,7 +79,9 @@ class AmountKeypad extends StatelessWidget {
     required this.onExpressionChanged,
   });
 
-  void _onKeyTap(String key) {
+  void _onKeyTap(BuildContext context, String key) {
+    // Tự tắt bàn phím hệ thống khi người dùng bấm bàn phím tự tạo
+    FocusScope.of(context).unfocus();
     var exp = expression;
 
     if (key == 'C') {
@@ -109,14 +113,12 @@ class AmountKeypad extends StatelessWidget {
       return;
     }
 
-    // Các phím số '0'..'9' hoặc '000'
     if (exp == '0') {
       exp = '';
     }
     if (exp.isEmpty && (key == '0' || key == '000')) {
       return;
     }
-    // Giới hạn độ dài một số hạng không vượt quá 12 chữ số
     final parts = exp.split(RegExp(r'[+\-]'));
     final lastPart = parts.isNotEmpty ? parts.last : '';
     if (lastPart.length + key.length > 12) {
@@ -128,6 +130,7 @@ class AmountKeypad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final rows = [
       ['7', '8', '9', '⌫'],
       ['4', '5', '6', '+'],
@@ -136,19 +139,19 @@ class AmountKeypad extends StatelessWidget {
     ];
 
     return Container(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(AppSpacing.sm),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
         border: Border.all(
-          color: AppColors.textSecondaryLight.withValues(alpha: 0.15),
+          color: theme.colorScheme.outline.withValues(alpha: 0.65),
         ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: rows.map((row) {
           return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxs),
             child: Row(
               children: row.map((label) {
                 final isOperator = label == '+' || label == '-' || label == '=';
@@ -158,38 +161,42 @@ class AmountKeypad extends StatelessWidget {
                 Color? fgColor;
                 if (label == '=') {
                   bgColor = AppColors.primary;
-                  fgColor = Colors.white;
+                  fgColor = AppColors.onPrimary;
                 } else if (isOperator) {
-                  bgColor = AppColors.primary.withValues(alpha: 0.12);
-                  fgColor = AppColors.primary;
+                  bgColor = theme.colorScheme.primary.withValues(alpha: 0.14);
+                  fgColor = theme.colorScheme.primary;
                 } else if (isAction) {
-                  bgColor = AppColors.expense.withValues(alpha: 0.12);
-                  fgColor = AppColors.expense;
+                  bgColor = AppColors.expenseFor(context)
+                      .withValues(alpha: 0.14);
+                  fgColor = AppColors.expenseFor(context);
                 }
 
                 return Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xxs,
+                    ),
                     child: SizedBox(
-                      height: 48,
+                      height: AppSpacing.minTouchTarget,
                       child: FilledButton.tonal(
                         key: Key('keypad_btn_$label'),
                         style: FilledButton.styleFrom(
                           backgroundColor: bgColor,
                           foregroundColor: fgColor,
-                          minimumSize: const Size(0, 48),
+                          minimumSize: const Size(0, AppSpacing.minTouchTarget),
                           padding: EdgeInsets.zero,
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(
+                              AppSpacing.inputRadius,
+                            ),
                           ),
                         ),
-                        onPressed: () => _onKeyTap(label),
+                        onPressed: () => _onKeyTap(context, label),
                         child: Text(
                           label,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: AppTheme.tabularStyle(
+                            theme.textTheme.titleMedium,
+                          ).copyWith(fontSize: 18, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ),

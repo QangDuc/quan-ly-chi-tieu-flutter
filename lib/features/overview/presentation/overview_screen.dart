@@ -7,21 +7,51 @@ import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/finance_providers.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/section_header.dart';
+import '../../../core/widgets/state_widgets.dart';
 import '../../../domain/models/domain_models.dart';
 import '../../../domain/services/finance_calculator.dart';
 import '../../transactions/presentation/recurring_rules_screen.dart';
 
-class OverviewScreen extends ConsumerWidget {
+class OverviewScreen extends ConsumerStatefulWidget {
   const OverviewScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<OverviewScreen> createState() => _OverviewScreenState();
+}
+
+class _OverviewScreenState extends ConsumerState<OverviewScreen> {
+  int _touchedPieIndex = -1;
+
+  @override
+  Widget build(BuildContext context) {
     final locale = ref.watch(appLocaleProvider);
     final refDate = ref.watch(currentReferenceDateProvider);
     final accountsState = ref.watch(accountsWithBalanceProvider);
     final transactionsAsync = ref.watch(activeTransactionsStreamProvider);
     final categoriesAsync = ref.watch(activeCategoriesStreamProvider);
+
+    if (accountsState.isLoading && transactionsAsync.isLoading) {
+      return Scaffold(
+        appBar: AppBar(title: Text(AppStrings.navOverview(locale))),
+        body: const LoadingPlaceholder(),
+      );
+    }
+
+    if (transactionsAsync.hasError) {
+      return Scaffold(
+        appBar: AppBar(title: Text(AppStrings.navOverview(locale))),
+        body: ErrorState(
+          message: 'Không thể tải dữ liệu tổng quan.',
+          onRetry: () => ref.invalidate(activeTransactionsStreamProvider),
+        ),
+      );
+    }
 
     final transactions = transactionsAsync.value ?? const <TransactionModel>[];
     final categories = categoriesAsync.value ?? const <CategoryModel>[];
@@ -50,6 +80,7 @@ class OverviewScreen extends ConsumerWidget {
 
     final recentTransactions = transactions.take(5).toList();
     final dateFmt = DateFormat('dd/MM/yyyy');
+    final pieEntries = expenseByCategory.entries.toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -78,41 +109,50 @@ class OverviewScreen extends ConsumerWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        key: const PageStorageKey<String>('overview_scroll'),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.md,
+          AppSpacing.md,
+          96,
+        ),
         children: [
           // 1. Thẻ số dư nền #0F3D31 + Thu/Chi tháng
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: AppSpacing.balanceCardPadding,
             decoration: BoxDecoration(
               color: AppColors.balanceCardBackground,
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(AppSpacing.balanceCardRadius),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   AppStrings.totalBalance(locale),
-                  style: const TextStyle(color: Colors.white70, fontSize: 14),
+                  style: const TextStyle(
+                    color: AppColors.onBalanceCardMuted,
+                    fontSize: 14,
+                  ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   CurrencyFormatter.formatVnd(totalBalance),
                   key: const Key('overview_total_balance_text'),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: AppTheme.tabularStyle(
+                    Theme.of(context).textTheme.headlineMedium,
+                  ).copyWith(color: AppColors.onBalanceCard),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
                 Row(
                   children: [
                     Expanded(
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
+                          color: AppColors.onBalanceCardOverlay,
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.inputRadius,
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -120,19 +160,21 @@ class OverviewScreen extends ConsumerWidget {
                             Text(
                               AppStrings.monthlyIncome(locale),
                               style: const TextStyle(
-                                color: Colors.white70,
+                                color: AppColors.onBalanceCardMuted,
                                 fontSize: 12,
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: AppSpacing.xxs),
                             Text(
                               CurrencyFormatter.formatVnd(monthlyIncome),
                               key: const Key('overview_monthly_income_text'),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
+                              style:
+                                  AppTheme.tabularStyle(
+                                    Theme.of(context).textTheme.bodyLarge,
+                                  ).copyWith(
+                                    color: AppColors.onBalanceCard,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                             ),
                           ],
                         ),
@@ -143,8 +185,10 @@ class OverviewScreen extends ConsumerWidget {
                       child: Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
+                          color: AppColors.onBalanceCardOverlay,
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.inputRadius,
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -152,19 +196,21 @@ class OverviewScreen extends ConsumerWidget {
                             Text(
                               AppStrings.monthlyExpense(locale),
                               style: const TextStyle(
-                                color: Colors.white70,
+                                color: AppColors.onBalanceCardMuted,
                                 fontSize: 12,
                               ),
                             ),
-                            const SizedBox(height: 4),
+                            const SizedBox(height: AppSpacing.xxs),
                             Text(
                               CurrencyFormatter.formatVnd(monthlyExpense),
                               key: const Key('overview_monthly_expense_text'),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
+                              style:
+                                  AppTheme.tabularStyle(
+                                    Theme.of(context).textTheme.bodyLarge,
+                                  ).copyWith(
+                                    color: AppColors.onBalanceCard,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                             ),
                           ],
                         ),
@@ -172,12 +218,12 @@ class OverviewScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: AppSpacing.md),
                 FilledButton.tonalIcon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: Colors.white.withValues(alpha: 0.15),
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(140, 48),
+                    backgroundColor: AppColors.onBalanceCardOverlay,
+                    foregroundColor: AppColors.onBalanceCard,
+                    minimumSize: const Size(140, AppSpacing.minTouchTarget),
                   ),
                   onPressed: () => context.push('/accounts'),
                   icon: const Icon(Icons.account_balance_wallet_outlined),
@@ -187,130 +233,224 @@ class OverviewScreen extends ConsumerWidget {
             ),
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.lg),
 
-          // 2. Chip các ví
-          Text(
-            AppStrings.walletChipsTitle(locale),
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w700),
+          // 2. Chip các ví cuộn ngang
+          SectionHeader(
+            title: AppStrings.walletChipsTitle(locale),
+            actionLabel: AppStrings.isEnglish(locale) ? 'Manage' : 'Quản lý',
+            onActionPressed: () => context.push('/accounts'),
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: walletItems.map((item) {
-              final color = Color(item.account.colorValue);
-              return ActionChip(
-                avatar: CircleAvatar(backgroundColor: color, radius: 10),
-                label: Text(
-                  '${item.account.name}: ${CurrencyFormatter.formatVnd(item.balance)}',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                onPressed: () => context.push('/accounts'),
-              );
-            }).toList(),
-          ),
-
-          const SizedBox(height: 20),
-
-          // 3. Biểu đồ tròn chi theo danh mục
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    AppStrings.expensePieTitle(locale),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (expenseByCategory.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Center(
-                        child: Text('Chưa có giao dịch chi tiêu trong tháng.'),
+          const SizedBox(height: AppSpacing.sm),
+          if (walletItems.isEmpty)
+            EmptyState(
+              icon: Icons.account_balance_wallet_outlined,
+              message: 'Chưa có ví nào. Hãy thêm ví để bắt đầu theo dõi.',
+              actionLabel: 'Thêm ví',
+              onActionPressed: () => context.push('/accounts'),
+            )
+          else
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: walletItems.map((item) {
+                  final color = Color(item.account.colorValue);
+                  return Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: ActionChip(
+                      avatar: CircleAvatar(backgroundColor: color, radius: 10),
+                      label: Text(
+                        '${item.account.name}: ${CurrencyFormatter.formatVnd(item.balance)}',
+                        style: AppTheme.tabularStyle(
+                          Theme.of(context).textTheme.bodyMedium,
+                        ).copyWith(fontWeight: FontWeight.w600),
                       ),
-                    )
-                  else ...[
-                    SizedBox(
-                      height: 180,
+                      onPressed: () => context.push('/accounts'),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+
+          const SizedBox(height: AppSpacing.lg),
+
+          // 3. Biểu đồ tròn chi theo danh mục (chạm vào lát hiện số tiền & %)
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  AppStrings.expensePieTitle(locale),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+                if (pieEntries.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(AppSpacing.md),
+                    child: Center(
+                      child: Text('Chưa có giao dịch chi tiêu trong tháng.'),
+                    ),
+                  )
+                else ...[
+                  if (_touchedPieIndex >= 0 &&
+                      _touchedPieIndex < pieEntries.length) ...[
+                    Builder(
+                      builder: (context) {
+                        final touched = pieEntries[_touchedPieIndex];
+                        final cat = categoryMap[touched.key];
+                        final pct = monthlyExpense > 0
+                            ? ((touched.value * 100) / monthlyExpense).round()
+                            : 0;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: AppSpacing.sm,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(
+                              AppSpacing.inputRadius,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${cat?.name ?? 'Danh mục'} ($pct%)',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              MoneyText(
+                                amount: touched.value,
+                                type: TransactionType.expense,
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  Semantics(
+                    label:
+                        'Biểu đồ tròn cơ cấu chi tiêu tháng theo danh mục, tổng chi ${CurrencyFormatter.formatVnd(monthlyExpense)}',
+                    child: SizedBox(
+                      height: 184,
                       child: PieChart(
                         PieChartData(
                           centerSpaceRadius: 36,
                           sectionsSpace: 2,
-                          sections: expenseByCategory.entries.map((e) {
+                          pieTouchData: PieTouchData(
+                            touchCallback: (event, response) {
+                              setState(() {
+                                if (!event.isInterestedForInteractions ||
+                                    response == null ||
+                                    response.touchedSection == null) {
+                                  _touchedPieIndex = -1;
+                                  return;
+                                }
+                                _touchedPieIndex = response
+                                    .touchedSection!
+                                    .touchedSectionIndex;
+                              });
+                            },
+                          ),
+                          sections: List.generate(pieEntries.length, (i) {
+                            final e = pieEntries[i];
                             final cat = categoryMap[e.key];
-                            final color = Color(cat?.colorValue ?? 0xFF0F7B5F);
+                            final color = Color(
+                              cat?.colorValue ?? AppColors.primary.toARGB32(),
+                            );
+                            final isTouched = i == _touchedPieIndex;
                             final pct = monthlyExpense > 0
                                 ? ((e.value * 100) / monthlyExpense).round()
                                 : 0;
                             return PieChartSectionData(
                               color: color,
                               value: e.value.toDouble(),
-                              title: '$pct%',
-                              radius: 48,
+                              title: isTouched
+                                  ? '$pct%\n${CurrencyFormatter.formatNumber(e.value)}'
+                                  : '$pct%',
+                              radius: isTouched ? 58 : 48,
                               titleStyle: const TextStyle(
-                                color: Colors.white,
+                                color: AppColors.onPrimary,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
                               ),
                             );
-                          }).toList(),
+                          }),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    ...expenseByCategory.entries.map((e) {
-                      final cat = categoryMap[e.key];
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 3),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                cat?.name ?? 'Danh mục',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
+                  ),
+                  const SizedBox(height: 12),
+                  ...pieEntries.map((e) {
+                    final cat = categoryMap[e.key];
+                    final color = Color(
+                      cat?.colorValue ?? AppColors.primary.toARGB32(),
+                    );
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.xxs,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 10,
+                                  height: 10,
+                                  decoration: BoxDecoration(
+                                    color: color,
+                                    shape: BoxShape.circle,
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    cat?.name ?? 'Danh mục',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              CurrencyFormatter.formatVnd(e.value),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                  ],
+                          ),
+                          MoneyText(amount: e.value, showSign: false),
+                        ],
+                      ),
+                    );
+                  }),
                 ],
-              ),
+              ],
             ),
           ),
 
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.lg),
 
-          // 4. Giao dịch gần đây
-          Text(
-            AppStrings.recentTransactionsTitle(locale),
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w700),
+          // 4. Giao dịch gần đây có nút "Xem tất cả"
+          SectionHeader(
+            title: AppStrings.recentTransactionsTitle(locale),
+            actionLabel: AppStrings.isEnglish(locale)
+                ? 'View all'
+                : 'Xem tất cả',
+            onActionPressed: () => context.go('/transactions'),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: AppSpacing.sm),
           if (recentTransactions.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: Text('Chưa có giao dịch nào.')),
-              ),
+            EmptyState(
+              icon: Icons.receipt_long_outlined,
+              message: 'Chưa có giao dịch nào. Hãy ghi chép khoản đầu tiên!',
+              actionLabel: 'Thêm giao dịch',
+              onActionPressed: () => context.push('/transactions/add'),
             )
           else
             ...recentTransactions.map((tx) {
@@ -318,13 +458,15 @@ class OverviewScreen extends ConsumerWidget {
               final isExp = tx.type == TransactionType.expense;
               final isInc = tx.type == TransactionType.income;
               final color = isExp
-                  ? AppColors.expense
-                  : (isInc ? AppColors.income : AppColors.info);
-              final prefix = isExp ? '-' : (isInc ? '+' : '');
+                  ? AppColors.expenseFor(context)
+                  : (isInc
+                        ? AppColors.incomeFor(context)
+                        : AppColors.infoFor(context));
 
               return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Card(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: AppCard(
+                  padding: EdgeInsets.zero,
                   child: ListTile(
                     leading: CircleAvatar(
                       backgroundColor: color.withValues(alpha: 0.15),
@@ -342,13 +484,7 @@ class OverviewScreen extends ConsumerWidget {
                     subtitle: Text(
                       '${dateFmt.format(tx.transactionDate)}${tx.note != null ? ' • ${tx.note}' : ''}',
                     ),
-                    trailing: Text(
-                      '$prefix${CurrencyFormatter.formatVnd(tx.amount)}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: color,
-                      ),
-                    ),
+                    trailing: MoneyText(amount: tx.amount, type: tx.type),
                   ),
                 ),
               );

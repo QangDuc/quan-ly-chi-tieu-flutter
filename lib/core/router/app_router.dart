@@ -15,6 +15,31 @@ import '../widgets/main_shell_scaffold.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
+CustomTransitionPage<T> _buildSmoothPage<T>({
+  required BuildContext context,
+  required GoRouterState state,
+  required Widget child,
+}) {
+  final disableAnimations = MediaQuery.disableAnimationsOf(context);
+  return CustomTransitionPage<T>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 240),
+    reverseTransitionDuration: disableAnimations
+        ? Duration.zero
+        : const Duration(milliseconds: 200),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      if (disableAnimations) return child;
+      return FadeTransition(
+        opacity: CurveTween(curve: Curves.easeOut).animate(animation),
+        child: child,
+      );
+    },
+  );
+}
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: rootNavigatorKey,
@@ -67,30 +92,46 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: rootNavigatorKey,
         path: '/transactions/add',
         name: 'transaction_add',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final existing = state.extra is TransactionModel
               ? state.extra as TransactionModel
               : null;
-          return TransactionFormScreen(existingTransaction: existing);
+          return _buildSmoothPage(
+            context: context,
+            state: state,
+            child: TransactionFormScreen(existingTransaction: existing),
+          );
         },
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: '/accounts',
         name: 'accounts',
-        builder: (context, state) => const AccountsScreen(),
+        pageBuilder: (context, state) => _buildSmoothPage(
+          context: context,
+          state: state,
+          child: const AccountsScreen(),
+        ),
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: '/categories',
         name: 'categories',
-        builder: (context, state) => const CategoriesScreen(),
+        pageBuilder: (context, state) => _buildSmoothPage(
+          context: context,
+          state: state,
+          child: const CategoriesScreen(),
+        ),
       ),
       GoRoute(
         parentNavigatorKey: rootNavigatorKey,
         path: '/settings',
         name: 'settings',
-        builder: (context, state) => const SettingsScreen(),
+        pageBuilder: (context, state) => _buildSmoothPage(
+          context: context,
+          state: state,
+          child: const SettingsScreen(),
+        ),
       ),
     ],
   );

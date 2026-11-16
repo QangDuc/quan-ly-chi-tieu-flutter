@@ -6,7 +6,12 @@ import 'package:uuid/uuid.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/finance_providers.dart';
 import '../../../core/services/budget_notification_service.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/section_header.dart';
+import '../../../core/widgets/state_widgets.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
 import '../../../domain/services/finance_calculator.dart';
@@ -36,25 +41,27 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     });
   }
 
-  Color _alertColor(BudgetAlertLevel level) {
+  Color _alertColor(BuildContext context, BudgetAlertLevel level) {
     switch (level) {
       case BudgetAlertLevel.normal:
-        return AppColors.primary;
+        return AppColors.incomeFor(context);
       case BudgetAlertLevel.warning80:
-        return AppColors.warning;
+        return AppColors.warningFor(context);
       case BudgetAlertLevel.danger100:
-        return AppColors.expense;
+        return AppColors.expenseFor(context);
     }
   }
 
-  String _alertLabel(BudgetAlertLevel level) {
-    switch (level) {
+  String _alertLabel(BudgetProgress item) {
+    switch (item.alertLevel) {
       case BudgetAlertLevel.normal:
-        return 'Trong hạn mức';
+        return 'Đã dùng ${item.usagePercentage}%';
       case BudgetAlertLevel.warning80:
-        return 'Cảnh báo ≥ 80%';
+        return 'Đã dùng ${item.usagePercentage}% • Cảnh báo';
       case BudgetAlertLevel.danger100:
-        return 'Vượt / Chạm 100%';
+        return item.overrunAmount > 0
+            ? 'Đã dùng ${item.usagePercentage}% • Vượt hạn mức'
+            : 'Đã dùng ${item.usagePercentage}% • Chạm 100%';
     }
   }
 
@@ -79,7 +86,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
     final transactions = transactionsAsync.value ?? const <TransactionModel>[];
     final budgets = budgetsAsync.value ?? const <BudgetModel>[];
 
-    // Tính tổng quan ngân sách tháng từ bộ hàm thuần FinanceCalculator
     final summary = FinanceCalculator.calculateMonthlyBudgetSummary(
       budgets: budgets,
       transactions: transactions,
@@ -87,7 +93,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
       year: year,
     );
 
-    // Tính số ngày đã qua trong tháng để dự báo
     final totalDays = _daysInMonth(year, month);
     final int daysElapsed;
     if (year == refDate.year && month == refDate.month) {
@@ -140,34 +145,52 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const Key('add_budget_fab'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        onPressed: expenseCategories.isEmpty
-            ? null
-            : () => _showBudgetDialog(
-                context: context,
-                expenseCategories: expenseCategories,
-                existingBudgets: budgets,
-                editingBudget: null,
-                month: month,
-                year: year,
-              ),
-        icon: const Icon(Icons.add),
-        label: const Text('Thiết lập ngân sách'),
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: FloatingActionButton.extended(
+          key: const Key('add_budget_fab'),
+          backgroundColor: AppColors.primary,
+          foregroundColor: AppColors.onPrimary,
+          onPressed: expenseCategories.isEmpty
+              ? null
+              : () => _showBudgetDialog(
+                  context: context,
+                  expenseCategories: expenseCategories,
+                  existingBudgets: budgets,
+                  editingBudget: null,
+                  month: month,
+                  year: year,
+                ),
+          icon: const Icon(Icons.add),
+          label: const Text('Thiết lập ngân sách'),
+        ),
       ),
-      body: budgetsAsync.isLoading || transactionsAsync.isLoading
-          ? const Center(child: CircularProgressIndicator())
+      body: budgetsAsync.hasError
+          ? ErrorState(
+              message: 'Lỗi tải dữ liệu ngân sách.',
+              onRetry: () => ref.invalidate(
+                budgetsByMonthStreamProvider((month: month, year: year)),
+              ),
+            )
+          : budgetsAsync.isLoading || transactionsAsync.isLoading
+          ? const LoadingPlaceholder()
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              key: const PageStorageKey<String>('budgets_scroll'),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.md,
+                AppSpacing.md,
+                104,
+              ),
               children: [
                 // 1. Thẻ tổng quan Ngân sách còn lại (#0F3D31)
                 Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: AppSpacing.balanceCardPadding,
                   decoration: BoxDecoration(
                     color: AppColors.balanceCardBackground,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(
+                      AppSpacing.balanceCardRadius,
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -177,23 +200,21 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                             ? 'Ngân sách còn lại'
                             : 'Đã vượt tổng ngân sách',
                         style: const TextStyle(
-                          color: Colors.white70,
+                          color: AppColors.onBalanceCardMuted,
                           fontSize: 14,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: AppSpacing.sm),
                       Text(
                         CurrencyFormatter.formatVnd(
                           summary.totalRemaining.abs(),
                         ),
                         key: const Key('budget_remaining_text'),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: AppTheme.tabularStyle(
+                          Theme.of(context).textTheme.headlineMedium,
+                        ).copyWith(color: AppColors.onBalanceCard),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: AppSpacing.md),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -203,17 +224,20 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                               const Text(
                                 'Tổng ngân sách',
                                 style: TextStyle(
-                                  color: Colors.white70,
+                                  color: AppColors.onBalanceCardMuted,
                                   fontSize: 12,
                                 ),
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: AppSpacing.xxs),
                               Text(
                                 CurrencyFormatter.formatVnd(summary.totalLimit),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                                style:
+                                    AppTheme.tabularStyle(
+                                      Theme.of(context).textTheme.bodyLarge,
+                                    ).copyWith(
+                                      color: AppColors.onBalanceCard,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                               ),
                             ],
                           ),
@@ -223,17 +247,20 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                               const Text(
                                 'Đã chi trong ngân sách',
                                 style: TextStyle(
-                                  color: Colors.white70,
+                                  color: AppColors.onBalanceCardMuted,
                                   fontSize: 12,
                                 ),
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: AppSpacing.xxs),
                               Text(
                                 CurrencyFormatter.formatVnd(summary.totalSpent),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                                style:
+                                    AppTheme.tabularStyle(
+                                      Theme.of(context).textTheme.bodyLarge,
+                                    ).copyWith(
+                                      color: AppColors.onBalanceCard,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                               ),
                             ],
                           ),
@@ -243,189 +270,215 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                   ),
                 ),
 
-                // 2. Cảnh báo Dự báo vượt ngân sách (ẩn khi mới qua dưới 4 ngày)
+                // 2. Chip / Thẻ Cảnh báo Dự báo vượt ngân sách (ẩn khi mới qua dưới 4 ngày)
                 if (forecast.isVisible && summary.totalLimit > 0) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    key: const Key('budget_forecast_card'),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: forecast.willExceedBudget
-                          ? AppColors.warning.withValues(alpha: 0.12)
-                          : AppColors.primary.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: forecast.willExceedBudget
-                            ? AppColors.warning
-                            : AppColors.primary,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          forecast.willExceedBudget
-                              ? Icons.warning_amber_rounded
-                              : Icons.insights_outlined,
-                          color: forecast.willExceedBudget
-                              ? AppColors.warning
-                              : AppColors.primary,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                forecast.willExceedBudget
-                                    ? 'Cảnh báo dự báo vượt ngân sách'
-                                    : 'Dự báo chi tiêu cuối tháng',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: forecast.willExceedBudget
-                                      ? AppColors.warning
-                                      : AppColors.primary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Dự kiến chi cả tháng: ${CurrencyFormatter.formatVnd(forecast.projectedTotalSpend)}'
-                                '${forecast.estimatedReachLimitDay != null ? ' • Dự báo chạm hạn mức ${CurrencyFormatter.formatVnd(summary.totalLimit)} vào ngày ${forecast.estimatedReachLimitDay}' : ''}.',
-                                style: const TextStyle(fontSize: 13),
-                              ),
-                            ],
+                  const SizedBox(height: AppSpacing.md),
+                  Builder(
+                    builder: (context) {
+                      final forecastColor = forecast.willExceedBudget
+                          ? AppColors.warningFor(context)
+                          : AppColors.incomeFor(context);
+                      return Container(
+                        key: const Key('budget_forecast_card'),
+                        padding: AppSpacing.cardPadding,
+                        decoration: BoxDecoration(
+                          color: forecastColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(
+                            AppSpacing.cardRadius,
                           ),
+                          border: Border.all(color: forecastColor),
                         ),
-                      ],
-                    ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              forecast.willExceedBudget
+                                  ? Icons.warning_amber_rounded
+                                  : Icons.insights_outlined,
+                              color: forecastColor,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: AppSpacing.sm,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        forecast.willExceedBudget
+                                            ? 'Cảnh báo dự báo vượt ngân sách'
+                                            : 'Dự báo chi tiêu cuối tháng',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: forecastColor,
+                                        ),
+                                      ),
+                                      if (forecast.estimatedReachLimitDay !=
+                                          null)
+                                        Chip(
+                                          visualDensity: VisualDensity.compact,
+                                          backgroundColor: forecastColor
+                                              .withValues(alpha: 0.16),
+                                          side: BorderSide.none,
+                                          label: Text(
+                                            'Chạm mốc ngày ${forecast.estimatedReachLimitDay}',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: forecastColor,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: AppSpacing.xxs),
+                                  Text(
+                                    'Dự kiến chi cả tháng: ${CurrencyFormatter.formatVnd(forecast.projectedTotalSpend)}'
+                                    '${forecast.estimatedReachLimitDay != null ? ' • Dự báo chạm hạn mức ${CurrencyFormatter.formatVnd(summary.totalLimit)} vào ngày ${forecast.estimatedReachLimitDay}' : ''}.',
+                                    style: AppTheme.tabularStyle(
+                                      const TextStyle(fontSize: 13),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ],
 
-                const SizedBox(height: 24),
-                Text(
-                  'Tiến độ theo danh mục (${progressItems.length})',
-                  style: Theme.of(context).textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                const SizedBox(height: AppSpacing.lg),
+                SectionHeader(
+                  title: 'Tiến độ theo danh mục (${progressItems.length})',
                 ),
                 const SizedBox(height: 12),
 
                 if (progressItems.isEmpty)
-                  const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(
-                        child: Text(
-                          'Chưa có ngân sách nào cho tháng này. Hãy bấm "Thiết lập ngân sách".',
-                        ),
-                      ),
-                    ),
+                  EmptyState(
+                    icon: Icons.pie_chart_outline,
+                    message: 'Chưa có ngân sách nào cho tháng này. Hãy thiết lập ngân sách để kiểm soát chi tiêu.',
+                    actionLabel: 'Thiết lập ngân sách',
+                    onActionPressed: expenseCategories.isEmpty
+                        ? null
+                        : () => _showBudgetDialog(
+                            context: context,
+                            expenseCategories: expenseCategories,
+                            existingBudgets: budgets,
+                            editingBudget: null,
+                            month: month,
+                            year: year,
+                          ),
                   ),
 
-                // 3. Danh sách thanh tiến độ theo danh mục
+                // 3. Danh sách thanh tiến độ theo danh mục kèm nhãn chữ rõ ràng
                 ...progressItems.map((item) {
                   final catName = item.category?.name ?? 'Danh mục';
-                  final statusColor = _alertColor(item.alertLevel);
+                  final statusColor = _alertColor(context, item.alertLevel);
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 12),
-                    child: Card(
+                    child: AppCard(
                       key: Key('budget_card_${item.budget.categoryId}'),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () => _showBudgetDialog(
-                          context: context,
-                          expenseCategories: expenseCategories,
-                          existingBudgets: budgets,
-                          editingBudget: item.budget,
-                          month: month,
-                          year: year,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                      onTap: () => _showBudgetDialog(
+                        context: context,
+                        expenseCategories: expenseCategories,
+                        existingBudgets: budgets,
+                        editingBudget: item.budget,
+                        month: month,
+                        year: year,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      catName,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: statusColor.withValues(
-                                        alpha: 0.14,
-                                      ),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      '${item.usagePercentage}% • ${_alertLabel(item.alertLevel)}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: statusColor,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: LinearProgressIndicator(
-                                  key: Key(
-                                    'budget_progress_bar_${item.budget.categoryId}',
-                                  ),
-                                  value: item.progressBarValue,
-                                  minHeight: 10,
-                                  backgroundColor: statusColor.withValues(
-                                    alpha: 0.15,
-                                  ),
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    statusColor,
+                              Expanded(
+                                child: Text(
+                                  catName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 16,
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 10),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      'Đã chi: ${CurrencyFormatter.formatVnd(item.spentAmount)} / ${CurrencyFormatter.formatVnd(item.budget.amountLimit)}',
-                                      style: const TextStyle(fontSize: 13),
-                                    ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: statusColor.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  _alertLabel(item),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: statusColor,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    item.overrunAmount > 0
-                                        ? 'Vượt ${CurrencyFormatter.formatVnd(item.overrunAmount)}'
-                                        : 'Còn ${CurrencyFormatter.formatVnd(item.remainingAmount)}',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: item.overrunAmount > 0
-                                          ? AppColors.expense
-                                          : AppColors.primary,
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ],
                           ),
-                        ),
+                          const SizedBox(height: 10),
+                          Semantics(
+                            label:
+                                'Tiến độ ngân sách $catName: đã dùng ${item.usagePercentage}%',
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: LinearProgressIndicator(
+                                key: Key(
+                                  'budget_progress_bar_${item.budget.categoryId}',
+                                ),
+                                value: item.progressBarValue,
+                                minHeight: 10,
+                                backgroundColor: statusColor.withValues(
+                                  alpha: 0.15,
+                                ),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  statusColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Đã chi: ${CurrencyFormatter.formatVnd(item.spentAmount)} / ${CurrencyFormatter.formatVnd(item.budget.amountLimit)}',
+                                  style: AppTheme.tabularStyle(
+                                    const TextStyle(fontSize: 13),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(
+                                item.overrunAmount > 0
+                                    ? 'Vượt ${CurrencyFormatter.formatVnd(item.overrunAmount)}'
+                                    : 'Còn ${CurrencyFormatter.formatVnd(item.remainingAmount)}',
+                                style: AppTheme.tabularStyle(
+                                  TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: item.overrunAmount > 0
+                                        ? AppColors.expenseFor(context)
+                                        : AppColors.incomeFor(context),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   );
@@ -501,7 +554,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                       const SizedBox(height: 12),
                       Text(
                         errorText!,
-                        style: const TextStyle(color: AppColors.expense),
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.error,
+                        ),
                       ),
                     ],
                   ],
@@ -519,9 +574,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                         Navigator.of(ctx).pop();
                       }
                     },
-                    child: const Text(
+                    child: Text(
                       'Xóa',
-                      style: TextStyle(color: AppColors.expense),
+                      style: TextStyle(color: Theme.of(ctx).colorScheme.error),
                     ),
                   ),
                 TextButton(
@@ -543,8 +598,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                     final repo = ref.read(financeRepositoryProvider);
                     final now = DateTime.now();
 
-                    // Đảm bảo ràng buộc duy nhất (category_id, month, year):
-                    // Nếu danh mục đã có ngân sách trong tháng/năm này thì cập nhật bản ghi đó.
                     final existingSameCat = existingBudgets
                         .where(
                           (b) =>

@@ -4,6 +4,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/finance_providers.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/state_widgets.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
 
@@ -17,15 +20,6 @@ class CategoriesScreen extends ConsumerStatefulWidget {
 class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-
-  static const List<int> _palette = [
-    0xFFC2410C,
-    0xFF0F7B5F,
-    0xFF1D4ED8,
-    0xFFA16207,
-    0xFF7C3AED,
-    0xFFDC2626,
-  ];
 
   static const List<IconData> _icons = [
     Icons.restaurant,
@@ -83,14 +77,17 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('add_category_fab'),
         backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.onPrimary,
         onPressed: () => _showCategoryDialog(context, null, _currentTabType),
         icon: const Icon(Icons.add),
         label: const Text('Thêm danh mục'),
       ),
       body: categoriesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Lỗi tải danh mục: $err')),
+        loading: () => const LoadingPlaceholder(),
+        error: (err, _) => ErrorState(
+          message: 'Lỗi tải danh mục: $err',
+          onRetry: () => ref.invalidate(activeCategoriesStreamProvider),
+        ),
         data: (allCategories) {
           final expenseCats = allCategories
               .where((c) => c.type == CategoryType.expense)
@@ -117,18 +114,32 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
     CategoryType type,
   ) {
     if (items.isEmpty) {
-      return const Center(child: Text('Chưa có danh mục nào trong nhóm này.'));
+      return Padding(
+        padding: AppSpacing.screenPadding,
+        child: EmptyState(
+          icon: Icons.category_outlined,
+          message: 'Chưa có danh mục nào trong nhóm này.',
+          actionLabel: 'Thêm danh mục',
+          onActionPressed: () => _showCategoryDialog(context, null, type),
+        ),
+      );
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        88,
+      ),
       itemCount: items.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final cat = items[index];
         final color = Color(cat.colorValue);
 
-        return Card(
+        return AppCard(
+          padding: EdgeInsets.zero,
           child: ListTile(
             leading: CircleAvatar(
               backgroundColor: color.withValues(alpha: 0.15),
@@ -141,6 +152,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
             ),
             subtitle: Text(type.label),
             trailing: PopupMenuButton<String>(
+              tooltip: 'Tùy chọn danh mục',
               onSelected: (val) async {
                 if (val == 'edit') {
                   await _showCategoryDialog(context, cat, cat.type);
@@ -177,7 +189,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
             child: const Text('Hủy'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.expenseFor(ctx),
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Đồng ý'),
           ),
@@ -204,7 +218,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
   ) async {
     final nameController = TextEditingController(text: existing?.name ?? '');
     var selectedType = existing?.type ?? defaultType;
-    var selectedColor = existing?.colorValue ?? _palette.first;
+    var selectedColor = existing?.colorValue ?? AppColors.categoryPalette.first;
     var selectedIconCode = existing?.iconCode ?? _icons.first.codePoint;
     String? errorText;
 
@@ -251,12 +265,12 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
                               }
                             },
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     const Text('Màu sắc'),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Wrap(
-                      spacing: 8,
-                      children: _palette.map((colorVal) {
+                      spacing: AppSpacing.sm,
+                      children: AppColors.categoryPalette.map((colorVal) {
                         final isSelected = selectedColor == colorVal;
                         return InkWell(
                           onTap: () => setState(() => selectedColor = colorVal),
@@ -267,21 +281,22 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
                                 ? const Icon(
                                     Icons.check,
                                     size: 16,
-                                    color: Colors.white,
+                                    color: AppColors.onPrimary,
                                   )
                                 : null,
                           ),
                         );
                       }).toList(),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     const Text('Biểu tượng'),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Wrap(
-                      spacing: 8,
+                      spacing: AppSpacing.sm,
                       children: _icons.map((icon) {
                         final isSelected = selectedIconCode == icon.codePoint;
                         return IconButton.filledTonal(
+                          tooltip: 'Chọn biểu tượng danh mục',
                           isSelected: isSelected,
                           onPressed: () =>
                               setState(() => selectedIconCode = icon.codePoint),
@@ -293,7 +308,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
                       const SizedBox(height: 12),
                       Text(
                         errorText!,
-                        style: const TextStyle(color: AppColors.expense),
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.error,
+                        ),
                       ),
                     ],
                   ],

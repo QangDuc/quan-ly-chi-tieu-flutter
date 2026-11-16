@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/finance_providers.dart';
-import '../../../core/utils/currency_formatter.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/state_widgets.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
 import 'recurring_rules_screen.dart';
@@ -19,14 +24,25 @@ class TransactionsScreen extends ConsumerStatefulWidget {
 
 class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
   String _searchQuery = '';
   TransactionType? _filterType;
   String? _filterAccountId;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String val) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) {
+        setState(() => _searchQuery = val.trim().toLowerCase());
+      }
+    });
   }
 
   DateTime _dateOnly(DateTime dt) => DateTime(dt.year, dt.month, dt.day);
@@ -42,6 +58,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     final accountMap = {for (final a in accounts) a.id: a};
     final categoryMap = {for (final c in categories) c.id: c};
+    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -73,9 +90,14 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ),
       body: Column(
         children: [
-          // Thanh tìm kiếm và Bộ lọc
+          // Thanh tìm kiếm (debounce) và Bộ lọc
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.md,
+              AppSpacing.sm,
+            ),
             child: Column(
               children: [
                 TextField(
@@ -84,25 +106,22 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   decoration: InputDecoration(
                     hintText: 'Tìm theo ghi chú, danh mục, ví...',
                     prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _searchQuery.isNotEmpty
+                    suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
+                            tooltip: 'Xóa từ khóa tìm kiếm',
                             icon: const Icon(Icons.clear),
                             onPressed: () {
+                              _searchDebounce?.cancel();
                               _searchController.clear();
                               setState(() => _searchQuery = '');
                             },
                           )
                         : null,
                     isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
                   ),
-                  onChanged: (val) {
-                    setState(() => _searchQuery = val.trim().toLowerCase());
-                  },
+                  onChanged: _onSearchChanged,
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpacing.sm),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -112,10 +131,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         selected: _filterType == null,
                         onSelected: (_) => setState(() => _filterType = null),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.sm),
                       ...TransactionType.values.map((t) {
                         return Padding(
-                          padding: const EdgeInsets.only(right: 8),
+                          padding: const EdgeInsets.only(right: AppSpacing.sm),
                           child: FilterChip(
                             key: Key('filter_type_${t.value}'),
                             label: Text(t.label),
@@ -157,8 +176,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           // Danh sách giao dịch nhóm theo ngày
           Expanded(
             child: transactionsAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Center(child: Text('Lỗi tải giao dịch: $err')),
+              loading: () => const LoadingPlaceholder(),
+              error: (err, _) => ErrorState(
+                message: 'Lỗi tải giao dịch: $err',
+                onRetry: () => ref.invalidate(activeTransactionsStreamProvider),
+              ),
               data: (allTransactions) {
                 final filtered = allTransactions.where((tx) {
                   if (_filterType != null && tx.type != _filterType) {
@@ -188,12 +210,23 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 }).toList();
 
                 if (filtered.isEmpty) {
-                  return const Center(
-                    child: Text('Không có giao dịch nào phù hợp.'),
+                  return Padding(
+                    padding: AppSpacing.screenPadding,
+                    child: EmptyState(
+                      icon: Icons.receipt_long_outlined,
+                      message: 'Không có giao dịch nào phù hợp.',
+                      actionLabel: 'Thêm giao dịch',
+                      onActionPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const TransactionFormScreen(),
+                          ),
+                        );
+                      },
+                    ),
                   );
                 }
 
-                // Nhóm theo ngày giảm dần
                 final grouped = <DateTime, List<TransactionModel>>{};
                 for (final tx in filtered) {
                   final day = _dateOnly(tx.transactionDate);
@@ -203,7 +236,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   ..sort((a, b) => b.compareTo(a));
 
                 return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  key: const PageStorageKey<String>('transactions_scroll'),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.xxs,
+                    AppSpacing.md,
+                    96,
+                  ),
                   itemCount: sortedDays.length,
                   itemBuilder: (context, dayIndex) {
                     final day = sortedDays[dayIndex];
@@ -223,38 +262,39 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.sm,
+                          ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
                                 DateFormat('dd/MM/yyyy').format(day),
-                                style: const TextStyle(
+                                style: theme.textTheme.bodyMedium?.copyWith(
                                   fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                  color: AppColors.textSecondaryLight,
+                                  color: theme.colorScheme.onSurfaceVariant,
                                 ),
                               ),
                               Row(
                                 children: [
                                   if (dayIncome > 0)
-                                    Text(
-                                      '+${CurrencyFormatter.formatVnd(dayIncome)}',
+                                    MoneyText(
+                                      amount: dayIncome,
+                                      type: TransactionType.income,
                                       style: const TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
-                                        color: AppColors.income,
                                       ),
                                     ),
                                   if (dayIncome > 0 && dayExpense > 0)
-                                    const SizedBox(width: 8),
+                                    const SizedBox(width: AppSpacing.sm),
                                   if (dayExpense > 0)
-                                    Text(
-                                      '-${CurrencyFormatter.formatVnd(dayExpense)}',
+                                    MoneyText(
+                                      amount: dayExpense,
+                                      type: TransactionType.expense,
                                       style: const TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
-                                        color: AppColors.expense,
                                       ),
                                     ),
                                 ],
@@ -270,7 +310,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             categoryMap,
                           );
                         }),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: AppSpacing.sm),
                       ],
                     );
                   },
@@ -296,7 +336,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final String title;
     final String subtitle;
     final Color amountColor;
-    final String amountPrefix;
     final IconData leadingIcon;
 
     switch (tx.type) {
@@ -305,27 +344,24 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         subtitle = tx.note != null && tx.note!.isNotEmpty
             ? '${tx.note} • $accName'
             : accName;
-        amountColor = AppColors.expense;
-        amountPrefix = '-';
+        amountColor = AppColors.expenseFor(context);
         leadingIcon = Icons.arrow_upward;
       case TransactionType.income:
         title = cat?.name ?? 'Thu nhập';
         subtitle = tx.note != null && tx.note!.isNotEmpty
             ? '${tx.note} • $accName'
             : accName;
-        amountColor = AppColors.income;
-        amountPrefix = '+';
+        amountColor = AppColors.incomeFor(context);
         leadingIcon = Icons.arrow_downward;
       case TransactionType.transfer:
         title = 'Chuyển khoản: $accName → $toAccName';
         subtitle = tx.note ?? 'Chuyển tiền nội bộ';
-        amountColor = AppColors.info;
-        amountPrefix = '';
+        amountColor = AppColors.infoFor(context);
         leadingIcon = Icons.swap_horiz;
     }
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Dismissible(
         key: Key('tx_item_${tx.id}'),
         direction: DismissDirection.endToStart,
@@ -334,9 +370,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           decoration: BoxDecoration(
             color: AppColors.expense,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
           ),
-          child: const Icon(Icons.delete_outline, color: Colors.white),
+          child: const Icon(Icons.delete_outline, color: AppColors.onPrimary),
         ),
         onDismissed: (_) async {
           final repo = ref.read(financeRepositoryProvider);
@@ -355,7 +391,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ),
           );
         },
-        child: Card(
+        child: AppCard(
+          padding: EdgeInsets.zero,
           child: ListTile(
             onTap: () {
               Navigator.of(context).push(
@@ -375,13 +412,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             subtitle: Text(subtitle),
-            trailing: Text(
-              '$amountPrefix${CurrencyFormatter.formatVnd(tx.amount)}',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
-                color: amountColor,
-              ),
+            trailing: MoneyText(
+              amount: tx.amount,
+              type: tx.type,
+              style: const TextStyle(fontSize: 15),
             ),
           ),
         ),

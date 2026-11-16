@@ -2,196 +2,200 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../constants/app_colors.dart';
+import 'app_spacing.dart';
 
 class AppTheme {
   AppTheme._();
 
-  static TextTheme _buildTextTheme(TextTheme base, Color textColor) {
-    final fontFamily = GoogleFonts.beVietnamPro().fontFamily;
-    return base.apply(
-      fontFamily: fontFamily,
-      bodyColor: textColor,
-      displayColor: textColor,
+  static TextStyle tabularStyle(TextStyle? base) {
+    return (base ?? const TextStyle()).copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
   }
 
+  static TextTheme _buildTextTheme(
+    TextTheme base,
+    Color textColor,
+    Color secondaryColor,
+  ) {
+    final fontFamily = GoogleFonts.beVietnamPro().fontFamily;
+    return base
+        .apply(
+          fontFamily: fontFamily,
+          bodyColor: textColor,
+          displayColor: textColor,
+        )
+        .copyWith(
+          headlineMedium: GoogleFonts.beVietnamPro(
+            fontSize: 28,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+          titleLarge: GoogleFonts.beVietnamPro(
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+          ),
+          titleMedium: GoogleFonts.beVietnamPro(
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: textColor,
+          ),
+          bodyLarge: GoogleFonts.beVietnamPro(
+            fontSize: 15,
+            fontWeight: FontWeight.w500,
+            color: textColor,
+          ),
+          bodyMedium: GoogleFonts.beVietnamPro(
+            fontSize: 14,
+            fontWeight: FontWeight.w400,
+            color: textColor,
+          ),
+          bodySmall: GoogleFonts.beVietnamPro(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: secondaryColor,
+          ),
+        );
+  }
+
   static ThemeData get lightTheme {
-    final baseTextTheme = _buildTextTheme(
+    final textTheme = _buildTextTheme(
       ThemeData.light().textTheme,
       AppColors.textPrimaryLight,
+      AppColors.textSecondaryLight,
     );
 
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
+    const colorScheme = ColorScheme(
       brightness: Brightness.light,
       primary: AppColors.primary,
-      onPrimary: Colors.white,
+      onPrimary: AppColors.onPrimary,
+      primaryContainer: AppColors.surfaceVariantLight,
+      onPrimaryContainer: AppColors.textPrimaryLight,
+      secondary: AppColors.info,
+      onSecondary: AppColors.onPrimary,
+      secondaryContainer: AppColors.surfaceVariantLight,
+      onSecondaryContainer: AppColors.textPrimaryLight,
+      error: AppColors.expense,
+      onError: AppColors.onPrimary,
       surface: AppColors.surfaceLight,
       onSurface: AppColors.textPrimaryLight,
-      error: AppColors.expense,
-      onError: Colors.white,
+      surfaceContainerHighest: AppColors.surfaceVariantLight,
+      onSurfaceVariant: AppColors.textSecondaryLight,
+      outline: AppColors.outlineLight,
     );
 
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.light,
+    return _buildThemeData(
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.backgroundLight,
-      fontFamily: GoogleFonts.beVietnamPro().fontFamily,
-      textTheme: baseTextTheme,
-      appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.backgroundLight,
-        foregroundColor: AppColors.textPrimaryLight,
-        elevation: 0,
-        centerTitle: false,
-        titleTextStyle: GoogleFonts.beVietnamPro(
-          fontSize: 20,
-          fontWeight: FontWeight.w700,
-          color: AppColors.textPrimaryLight,
-        ),
-      ),
-      cardTheme: CardThemeData(
-        color: AppColors.surfaceLight,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: AppColors.textSecondaryLight.withValues(alpha: 0.12),
-          ),
-        ),
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          minimumSize: const Size(88, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: GoogleFonts.beVietnamPro(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          minimumSize: const Size(88, 48),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: GoogleFonts.beVietnamPro(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          minimumSize: const Size(88, 48),
-          side: const BorderSide(color: AppColors.primary),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: GoogleFonts.beVietnamPro(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          minimumSize: const Size(64, 48),
-          textStyle: GoogleFonts.beVietnamPro(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AppColors.surfaceLight,
-        indicatorColor: AppColors.primary.withValues(alpha: 0.15),
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          final isSelected = states.contains(WidgetState.selected);
-          return GoogleFonts.beVietnamPro(
-            fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-            color: isSelected
-                ? AppColors.primary
-                : AppColors.textSecondaryLight,
-          );
-        }),
-        iconTheme: WidgetStateProperty.resolveWith((states) {
-          final isSelected = states.contains(WidgetState.selected);
-          return IconThemeData(
-            color: isSelected
-                ? AppColors.primary
-                : AppColors.textSecondaryLight,
-            size: 24,
-          );
-        }),
-      ),
+      textTheme: textTheme,
+      secondaryTextColor: AppColors.textSecondaryLight,
+      outlineColor: AppColors.outlineLight,
     );
   }
 
   static ThemeData get darkTheme {
-    final baseTextTheme = _buildTextTheme(
+    final textTheme = _buildTextTheme(
       ThemeData.dark().textTheme,
       AppColors.textPrimaryDark,
+      AppColors.textSecondaryDark,
     );
 
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
+    const colorScheme = ColorScheme(
       brightness: Brightness.dark,
-      primary: AppColors.primary,
-      onPrimary: Colors.white,
+      primary: AppColors.primaryLight,
+      onPrimary: AppColors.backgroundDark,
+      primaryContainer: AppColors.surfaceVariantDark,
+      onPrimaryContainer: AppColors.textPrimaryDark,
+      secondary: AppColors.infoDark,
+      onSecondary: AppColors.backgroundDark,
+      secondaryContainer: AppColors.surfaceVariantDark,
+      onSecondaryContainer: AppColors.textPrimaryDark,
+      error: AppColors.expenseDark,
+      onError: AppColors.backgroundDark,
       surface: AppColors.surfaceDark,
       onSurface: AppColors.textPrimaryDark,
-      error: AppColors.expense,
-      onError: Colors.white,
+      surfaceContainerHighest: AppColors.surfaceVariantDark,
+      onSurfaceVariant: AppColors.textSecondaryDark,
+      outline: AppColors.outlineDark,
     );
 
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
+    return _buildThemeData(
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.backgroundDark,
+      textTheme: textTheme,
+      secondaryTextColor: AppColors.textSecondaryDark,
+      outlineColor: AppColors.outlineDark,
+    );
+  }
+
+  static ThemeData _buildThemeData({
+    required ColorScheme colorScheme,
+    required Color scaffoldBackgroundColor,
+    required TextTheme textTheme,
+    required Color secondaryTextColor,
+    required Color outlineColor,
+  }) {
+    return ThemeData(
+      useMaterial3: true,
+      brightness: colorScheme.brightness,
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: scaffoldBackgroundColor,
       fontFamily: GoogleFonts.beVietnamPro().fontFamily,
-      textTheme: baseTextTheme,
+      textTheme: textTheme,
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.backgroundDark,
-        foregroundColor: AppColors.textPrimaryDark,
+        backgroundColor: scaffoldBackgroundColor,
+        foregroundColor: colorScheme.onSurface,
         elevation: 0,
         centerTitle: false,
         titleTextStyle: GoogleFonts.beVietnamPro(
           fontSize: 20,
           fontWeight: FontWeight.w700,
-          color: AppColors.textPrimaryDark,
+          color: colorScheme.onSurface,
         ),
       ),
       cardTheme: CardThemeData(
-        color: AppColors.surfaceDark,
+        color: colorScheme.surface,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: AppColors.textSecondaryDark.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
+          side: BorderSide(color: outlineColor.withValues(alpha: 0.65)),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: colorScheme.surface,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
+          borderSide: BorderSide(color: outlineColor),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
+          borderSide: BorderSide(color: outlineColor),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
+          borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size(
+            AppSpacing.minTouchTarget,
+            AppSpacing.minTouchTarget,
           ),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          minimumSize: const Size(88, 48),
+          foregroundColor: AppColors.onPrimary,
+          minimumSize: const Size(88, AppSpacing.minTouchTarget),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
           ),
           textStyle: GoogleFonts.beVietnamPro(
             fontSize: 15,
@@ -202,10 +206,10 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          minimumSize: const Size(88, 48),
+          foregroundColor: AppColors.onPrimary,
+          minimumSize: const Size(88, AppSpacing.minTouchTarget),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
           ),
           textStyle: GoogleFonts.beVietnamPro(
             fontSize: 15,
@@ -215,11 +219,11 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          minimumSize: const Size(88, 48),
-          side: const BorderSide(color: AppColors.primary),
+          foregroundColor: colorScheme.primary,
+          minimumSize: const Size(88, AppSpacing.minTouchTarget),
+          side: BorderSide(color: colorScheme.primary),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
           ),
           textStyle: GoogleFonts.beVietnamPro(
             fontSize: 15,
@@ -229,8 +233,8 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          minimumSize: const Size(64, 48),
+          foregroundColor: colorScheme.primary,
+          minimumSize: const Size(64, AppSpacing.minTouchTarget),
           textStyle: GoogleFonts.beVietnamPro(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -238,22 +242,20 @@ class AppTheme {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AppColors.surfaceDark,
-        indicatorColor: AppColors.primary.withValues(alpha: 0.25),
+        backgroundColor: colorScheme.surface,
+        indicatorColor: colorScheme.primary.withValues(alpha: 0.16),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
           return GoogleFonts.beVietnamPro(
             fontSize: 12,
             fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-            color: isSelected
-                ? AppColors.textPrimaryDark
-                : AppColors.textSecondaryDark,
+            color: isSelected ? colorScheme.primary : secondaryTextColor,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
           return IconThemeData(
-            color: isSelected ? AppColors.primary : AppColors.textSecondaryDark,
+            color: isSelected ? colorScheme.primary : secondaryTextColor,
             size: 24,
           );
         }),

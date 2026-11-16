@@ -6,7 +6,10 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/finance_providers.dart';
-import '../../../core/utils/currency_formatter.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/money_text.dart';
+import '../../../core/widgets/state_widgets.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
 import '../services/recurring_transaction_service.dart';
@@ -67,7 +70,7 @@ class RecurringRulesScreen extends ConsumerWidget {
       floatingActionButton: FloatingActionButton.extended(
         key: const Key('add_recurring_rule_fab'),
         backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.onPrimary,
         onPressed: accounts.isEmpty || categories.isEmpty
             ? null
             : () => _showRuleDialog(
@@ -81,23 +84,39 @@ class RecurringRulesScreen extends ConsumerWidget {
         label: const Text('Thêm định kỳ'),
       ),
       body: rulesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Lỗi tải dữ liệu: $err')),
+        loading: () => const LoadingPlaceholder(),
+        error: (err, _) => ErrorState(
+          message: 'Lỗi tải dữ liệu: $err',
+          onRetry: () => ref.invalidate(activeRecurringRulesStreamProvider),
+        ),
         data: (rules) {
           if (rules.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Chưa có quy tắc giao dịch định kỳ nào.\nHãy bấm "Thêm định kỳ" để tự động ghi nhận tiền nhà, hóa đơn, lương...',
-                  textAlign: TextAlign.center,
-                ),
+            return Padding(
+              padding: AppSpacing.screenPadding,
+              child: EmptyState(
+                icon: Icons.repeat,
+                message: 'Chưa có quy tắc giao dịch định kỳ nào.\nHãy bấm "Thêm định kỳ" để tự động ghi nhận tiền nhà, hóa đơn, lương...',
+                actionLabel: 'Thêm định kỳ',
+                onActionPressed: accounts.isEmpty || categories.isEmpty
+                    ? null
+                    : () => _showRuleDialog(
+                        context: context,
+                        ref: ref,
+                        accounts: accounts,
+                        categories: categories,
+                        existing: null,
+                      ),
               ),
             );
           }
 
           return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
+              96,
+            ),
             itemCount: rules.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
@@ -105,10 +124,11 @@ class RecurringRulesScreen extends ConsumerWidget {
               final cat = categoryMap[rule.categoryId];
               final acc = accountMap[rule.accountId];
               final color = rule.type == TransactionType.expense
-                  ? AppColors.expense
-                  : AppColors.income;
+                  ? AppColors.expenseFor(context)
+                  : AppColors.incomeFor(context);
 
-              return Card(
+              return AppCard(
+                padding: EdgeInsets.zero,
                 child: ListTile(
                   leading: CircleAvatar(
                     backgroundColor: color.withValues(alpha: 0.15),
@@ -131,13 +151,7 @@ class RecurringRulesScreen extends ConsumerWidget {
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        CurrencyFormatter.formatVnd(rule.amount),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: color,
-                        ),
-                      ),
+                      MoneyText(amount: rule.amount, type: rule.type),
                       IconButton(
                         tooltip: 'Xóa quy tắc',
                         icon: const Icon(Icons.delete_outline),
@@ -275,7 +289,9 @@ class RecurringRulesScreen extends ConsumerWidget {
                       const SizedBox(height: 12),
                       Text(
                         errorText!,
-                        style: const TextStyle(color: AppColors.expense),
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.error,
+                        ),
                       ),
                     ],
                   ],

@@ -6,22 +6,18 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/providers/finance_providers.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../../core/widgets/app_card.dart';
+import '../../../core/widgets/section_header.dart';
+import '../../../core/widgets/state_widgets.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
 import '../../../domain/services/finance_calculator.dart';
 
 class AccountsScreen extends ConsumerWidget {
   const AccountsScreen({super.key});
-
-  static const List<int> _palette = [
-    0xFF0F7B5F,
-    0xFF1D4ED8,
-    0xFFA16207,
-    0xFFC2410C,
-    0xFF7C3AED,
-    0xFF0284C7,
-  ];
 
   static const List<IconData> _icons = [
     Icons.account_balance_wallet,
@@ -47,46 +43,55 @@ class AccountsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Tài khoản và Ví')),
       body: accountsState.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Lỗi tải dữ liệu ví: $err')),
+        loading: () => const LoadingPlaceholder(),
+        error: (err, _) => ErrorState(
+          message: 'Lỗi tải dữ liệu ví: $err',
+          onRetry: () => ref.invalidate(activeAccountsStreamProvider),
+        ),
         data: (data) {
           final accounts = data.items;
 
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: AppSpacing.screenPadding,
             children: [
               // Thẻ Tổng tài sản (#0F3D31)
               Container(
-                padding: const EdgeInsets.all(20),
+                padding: AppSpacing.balanceCardPadding,
                 decoration: BoxDecoration(
                   color: AppColors.balanceCardBackground,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(
+                    AppSpacing.balanceCardRadius,
+                  ),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
                       'Tổng tài sản',
-                      style: TextStyle(color: Colors.white70, fontSize: 14),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      CurrencyFormatter.formatVnd(data.totalBalance),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w700,
+                      style: TextStyle(
+                        color: AppColors.onBalanceCardMuted,
+                        fontSize: 14,
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      CurrencyFormatter.formatVnd(data.totalBalance),
+                      style: AppTheme.tabularStyle(
+                        Theme.of(context).textTheme.headlineMedium,
+                      ).copyWith(color: AppColors.onBalanceCard),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
                     Row(
                       children: [
                         Expanded(
                           child: FilledButton.icon(
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size(0, 48),
+                              foregroundColor: AppColors.onPrimary,
+                              minimumSize: const Size(
+                                0,
+                                AppSpacing.minTouchTarget,
+                              ),
                             ),
                             onPressed: () =>
                                 _showAccountDialog(context, ref, null),
@@ -98,11 +103,12 @@ class AccountsScreen extends ConsumerWidget {
                         Expanded(
                           child: FilledButton.tonalIcon(
                             style: FilledButton.styleFrom(
-                              backgroundColor: Colors.white.withValues(
-                                alpha: 0.15,
+                              backgroundColor: AppColors.onBalanceCardOverlay,
+                              foregroundColor: AppColors.onBalanceCard,
+                              minimumSize: const Size(
+                                0,
+                                AppSpacing.minTouchTarget,
                               ),
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size(0, 48),
                             ),
                             onPressed: accounts.length < 2
                                 ? null
@@ -120,21 +126,15 @@ class AccountsScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-              Text(
-                'Danh sách ví (${accounts.length})',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
+              const SizedBox(height: AppSpacing.lg),
+              SectionHeader(title: 'Danh sách ví (${accounts.length})'),
               const SizedBox(height: 12),
               if (accounts.isEmpty)
-                const Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(
-                      child: Text('Chưa có ví nào. Hãy bấm "Thêm ví".'),
-                    ),
-                  ),
+                EmptyState(
+                  icon: Icons.account_balance_wallet_outlined,
+                  message: 'Chưa có ví nào. Hãy bấm "Thêm ví".',
+                  actionLabel: 'Thêm ví',
+                  onActionPressed: () => _showAccountDialog(context, ref, null),
                 ),
               ...accounts.map((item) {
                 final acc = item.account;
@@ -143,11 +143,12 @@ class AccountsScreen extends ConsumerWidget {
 
                 return Padding(
                   padding: const EdgeInsets.only(bottom: 12),
-                  child: Card(
+                  child: AppCard(
+                    padding: EdgeInsets.zero,
                     child: ListTile(
                       contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
                       ),
                       leading: CircleAvatar(
                         backgroundColor: color.withValues(alpha: 0.15),
@@ -164,13 +165,17 @@ class AccountsScreen extends ConsumerWidget {
                         children: [
                           Text(
                             CurrencyFormatter.formatVnd(balance),
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                              color: balance < 0
-                                  ? AppColors.expense
-                                  : AppColors.primary,
-                            ),
+                            style:
+                                AppTheme.tabularStyle(
+                                  const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                ).copyWith(
+                                  color: balance < 0
+                                      ? AppColors.expenseFor(context)
+                                      : AppColors.incomeFor(context),
+                                ),
                           ),
                           PopupMenuButton<String>(
                             tooltip: 'Tùy chọn ví',
@@ -228,7 +233,9 @@ class AccountsScreen extends ConsumerWidget {
             child: const Text('Hủy'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.expense),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.expenseFor(ctx),
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Đồng ý'),
           ),
@@ -258,7 +265,7 @@ class AccountsScreen extends ConsumerWidget {
       text: existing != null ? existing.initialBalance.toString() : '0',
     );
     var selectedType = existing?.type ?? AccountType.cash;
-    var selectedColor = existing?.colorValue ?? _palette.first;
+    var selectedColor = existing?.colorValue ?? AppColors.accountPalette.first;
     var selectedIconCode = existing?.iconCode ?? _icons.first.codePoint;
     String? errorText;
 
@@ -310,12 +317,12 @@ class AccountsScreen extends ConsumerWidget {
                         labelText: 'Số dư ban đầu (₫)',
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     const Text('Màu sắc'),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Wrap(
-                      spacing: 8,
-                      children: _palette.map((colorVal) {
+                      spacing: AppSpacing.sm,
+                      children: AppColors.accountPalette.map((colorVal) {
                         final isSelected = selectedColor == colorVal;
                         return InkWell(
                           onTap: () => setState(() => selectedColor = colorVal),
@@ -326,21 +333,22 @@ class AccountsScreen extends ConsumerWidget {
                                 ? const Icon(
                                     Icons.check,
                                     size: 16,
-                                    color: Colors.white,
+                                    color: AppColors.onPrimary,
                                   )
                                 : null,
                           ),
                         );
                       }).toList(),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: AppSpacing.md),
                     const Text('Biểu tượng'),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Wrap(
-                      spacing: 8,
+                      spacing: AppSpacing.sm,
                       children: _icons.map((icon) {
                         final isSelected = selectedIconCode == icon.codePoint;
                         return IconButton.filledTonal(
+                          tooltip: 'Chọn biểu tượng ví',
                           isSelected: isSelected,
                           onPressed: () =>
                               setState(() => selectedIconCode = icon.codePoint),
@@ -352,7 +360,9 @@ class AccountsScreen extends ConsumerWidget {
                       const SizedBox(height: 12),
                       Text(
                         errorText!,
-                        style: const TextStyle(color: AppColors.expense),
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.error,
+                        ),
                       ),
                     ],
                   ],
@@ -500,7 +510,9 @@ class AccountsScreen extends ConsumerWidget {
                       const SizedBox(height: 12),
                       Text(
                         errorText!,
-                        style: const TextStyle(color: AppColors.expense),
+                        style: TextStyle(
+                          color: Theme.of(ctx).colorScheme.error,
+                        ),
                       ),
                     ],
                   ],
@@ -557,7 +569,7 @@ class AccountsScreen extends ConsumerWidget {
                             ),
                             FilledButton(
                               style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.warning,
+                                backgroundColor: AppColors.warningFor(warnCtx),
                               ),
                               onPressed: () => Navigator.of(warnCtx).pop(true),
                               child: const Text('Vẫn chuyển'),
