@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/finance_providers.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_card.dart';
@@ -12,6 +13,7 @@ import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/state_widgets.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
+import '../../cloud_sync/services/supabase_sync_service.dart';
 import '../services/recurring_transaction_service.dart';
 
 class RecurringRulesScreen extends ConsumerWidget {
@@ -19,6 +21,7 @@ class RecurringRulesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final locale = ref.watch(appLocaleProvider);
     final rulesAsync = ref.watch(activeRecurringRulesStreamProvider);
     final accountsAsync = ref.watch(activeAccountsStreamProvider);
     final categoriesAsync = ref.watch(activeCategoriesStreamProvider);
@@ -32,7 +35,7 @@ class RecurringRulesScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Giao dịch định kỳ'),
+        title: Text(AppStrings.recurringRulesTitle(locale)),
         actions: [
           TextButton.icon(
             key: const Key('run_due_rules_button'),
@@ -128,41 +131,107 @@ class RecurringRulesScreen extends ConsumerWidget {
                   : AppColors.incomeFor(context);
 
               return AppCard(
-                padding: EdgeInsets.zero,
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: color.withValues(alpha: 0.15),
-                    foregroundColor: color,
-                    child: Icon(
-                      rule.type == TransactionType.expense
-                          ? Icons.repeat
-                          : Icons.autorenew,
-                    ),
-                  ),
-                  title: Text(
-                    rule.note?.isNotEmpty == true
-                        ? rule.note!
-                        : (cat?.name ?? rule.type.label),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    '${rule.frequency.label} • Ví: ${acc?.name ?? ''} • Kỳ tới: ${dateFmt.format(rule.nextRunDate)}',
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      MoneyText(amount: rule.amount, type: rule.type),
-                      IconButton(
-                        tooltip: 'Xóa quy tắc',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () async {
-                          await ref
-                              .read(financeRepositoryProvider)
-                              .softDeleteRecurringRule(rule.id);
-                        },
+                onTap: accounts.isEmpty || categories.isEmpty
+                    ? null
+                    : () => _showRuleDialog(
+                        context: context,
+                        ref: ref,
+                        accounts: accounts,
+                        categories: categories,
+                        existing: rule,
                       ),
-                    ],
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: color.withValues(alpha: 0.15),
+                          foregroundColor: color,
+                          child: Icon(
+                            rule.type == TransactionType.expense
+                                ? Icons.repeat
+                                : Icons.autorenew,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                rule.note?.isNotEmpty == true
+                                    ? rule.note!
+                                    : (cat?.name ?? rule.type.label),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xxs),
+                              Text(
+                                '${rule.frequency.label}${cat != null ? ' • ${cat.name}' : ''} • Ví: ${acc?.name ?? ''} • Kỳ tới: ${dateFmt.format(rule.nextRunDate)}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          key: Key('toggle_recurring_rule_${rule.id}'),
+                          value: rule.isActive,
+                          onChanged: (enabled) async {
+                            final updated = RecurringRuleModel(
+                              id: rule.id,
+                              type: rule.type,
+                              amount: rule.amount,
+                              accountId: rule.accountId,
+                              categoryId: rule.categoryId,
+                              note: rule.note,
+                              frequency: rule.frequency,
+                              anchorDay: rule.anchorDay,
+                              nextRunDate: rule.nextRunDate,
+                              isActive: enabled,
+                              createdAt: rule.createdAt,
+                              updatedAt: DateTime.now(),
+                              deletedAt: rule.deletedAt,
+                            );
+                            await ref
+                                .read(financeRepositoryProvider)
+                                .saveRecurringRule(updated);
+                            await ref
+                                .read(cloudSyncProvider.notifier)
+                                .triggerAutoSyncIfEnabled();
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: MoneyText(
+                            amount: rule.amount,
+                            type: rule.type,
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Xóa quy tắc',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () async {
+                            await ref
+                                .read(financeRepositoryProvider)
+                                .softDeleteRecurringRule(rule.id);
+                            await ref
+                                .read(cloudSyncProvider.notifier)
+                                .triggerAutoSyncIfEnabled();
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               );
             },
@@ -181,13 +250,18 @@ class RecurringRulesScreen extends ConsumerWidget {
   }) async {
     var selectedType = existing?.type ?? TransactionType.expense;
     var selectedAccountId = existing?.accountId ?? accounts.first.id;
+    if (!accounts.any((a) => a.id == selectedAccountId)) {
+      selectedAccountId = accounts.first.id;
+    }
+    var selectedCategoryId = existing?.categoryId;
     var selectedFrequency = existing?.frequency ?? RecurringFrequency.monthly;
-    final DateTime nextRunDate =
+    DateTime nextRunDate =
         existing?.nextRunDate ?? ref.read(currentReferenceDateProvider);
     final amountController = TextEditingController(
       text: existing != null ? existing.amount.toString() : '',
     );
     final noteController = TextEditingController(text: existing?.note ?? '');
+    final dateFmt = DateFormat('dd/MM/yyyy');
     String? errorText;
 
     await showDialog<void>(
@@ -200,17 +274,25 @@ class RecurringRulesScreen extends ConsumerWidget {
                   ? c.type == CategoryType.expense
                   : c.type == CategoryType.income;
             }).toList();
-            final selectedCatId = filteredCats.isNotEmpty
-                ? filteredCats.first.id
-                : null;
+            if (selectedCategoryId == null ||
+                !filteredCats.any((c) => c.id == selectedCategoryId)) {
+              selectedCategoryId = filteredCats.isNotEmpty
+                  ? filteredCats.first.id
+                  : null;
+            }
 
             return AlertDialog(
-              title: const Text('Thiết lập giao dịch định kỳ'),
+              title: Text(
+                existing == null
+                    ? 'Thiết lập giao dịch định kỳ'
+                    : 'Chỉnh sửa giao dịch định kỳ',
+              ),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<TransactionType>(
+                      isExpanded: true,
                       initialValue: selectedType,
                       decoration: const InputDecoration(
                         labelText: 'Loại giao dịch',
@@ -218,16 +300,25 @@ class RecurringRulesScreen extends ConsumerWidget {
                       items: const [
                         DropdownMenuItem(
                           value: TransactionType.expense,
-                          child: Text('Chi tiêu định kỳ'),
+                          child: Text(
+                            'Chi tiêu định kỳ',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         DropdownMenuItem(
                           value: TransactionType.income,
-                          child: Text('Thu nhập định kỳ'),
+                          child: Text(
+                            'Thu nhập định kỳ',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ],
                       onChanged: (val) {
                         if (val != null) {
-                          setState(() => selectedType = val);
+                          setState(() {
+                            selectedType = val;
+                            selectedCategoryId = null;
+                          });
                         }
                       },
                     ),
@@ -243,13 +334,17 @@ class RecurringRulesScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<RecurringFrequency>(
+                      isExpanded: true,
                       initialValue: selectedFrequency,
                       decoration: const InputDecoration(labelText: 'Chu kỳ'),
                       items: RecurringFrequency.values
                           .map(
                             (f) => DropdownMenuItem(
                               value: f,
-                              child: Text(f.label),
+                              child: Text(
+                                f.label,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           )
                           .toList(),
@@ -261,13 +356,17 @@ class RecurringRulesScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: selectedAccountId,
                       decoration: const InputDecoration(labelText: 'Ví'),
                       items: accounts
                           .map(
                             (a) => DropdownMenuItem(
                               value: a.id,
-                              child: Text(a.name),
+                              child: Text(
+                                a.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           )
                           .toList(),
@@ -278,6 +377,50 @@ class RecurringRulesScreen extends ConsumerWidget {
                       },
                     ),
                     const SizedBox(height: 12),
+                    if (filteredCats.isNotEmpty)
+                      DropdownButtonFormField<String>(
+                        key: const Key('recurring_category_dropdown'),
+                        isExpanded: true,
+                        initialValue: selectedCategoryId,
+                        decoration: const InputDecoration(
+                          labelText: 'Danh mục',
+                        ),
+                        items: filteredCats
+                            .map(
+                              (c) => DropdownMenuItem(
+                                value: c.id,
+                                child: Text(
+                                  c.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) {
+                            setState(() => selectedCategoryId = val);
+                          }
+                        },
+                      ),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      key: const Key('recurring_next_run_date_tile'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Ngày bắt đầu / Kỳ chạy tới'),
+                      subtitle: Text(dateFmt.format(nextRunDate)),
+                      trailing: const Icon(Icons.calendar_today_outlined),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: ctx,
+                          initialDate: nextRunDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                        );
+                        if (picked != null) {
+                          setState(() => nextRunDate = picked);
+                        }
+                      },
+                    ),
                     TextField(
                       key: const Key('recurring_note_input'),
                       controller: noteController,
@@ -317,19 +460,23 @@ class RecurringRulesScreen extends ConsumerWidget {
                       type: selectedType,
                       amount: amount,
                       accountId: selectedAccountId,
-                      categoryId: selectedCatId,
+                      categoryId: selectedCategoryId,
                       note: noteController.text.trim().isEmpty
                           ? null
                           : noteController.text.trim(),
                       frequency: selectedFrequency,
+                      anchorDay: nextRunDate.day,
                       nextRunDate: nextRunDate,
-                      isActive: true,
+                      isActive: existing?.isActive ?? true,
                       createdAt: existing?.createdAt ?? now,
                       updatedAt: now,
                     );
                     await ref
                         .read(financeRepositoryProvider)
                         .saveRecurringRule(rule);
+                    await ref
+                        .read(cloudSyncProvider.notifier)
+                        .triggerAutoSyncIfEnabled();
                     if (ctx.mounted) {
                       Navigator.of(ctx).pop();
                     }

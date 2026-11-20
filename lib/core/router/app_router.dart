@@ -6,6 +6,7 @@ import '../../domain/models/domain_models.dart';
 import '../../features/accounts/presentation/accounts_screen.dart';
 import '../../features/budgets/presentation/budgets_screen.dart';
 import '../../features/categories/presentation/categories_screen.dart';
+import '../../features/cloud_sync/presentation/cloud_sync_screen.dart';
 import '../../features/overview/presentation/overview_screen.dart';
 import '../../features/reports/presentation/reports_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -131,6 +132,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           context: context,
           state: state,
           child: const SettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/cloud-sync',
+        name: 'cloud_sync',
+        pageBuilder: (context, state) => _buildSmoothPage(
+          context: context,
+          state: state,
+          child: const CloudSyncScreen(),
         ),
       ),
     ],

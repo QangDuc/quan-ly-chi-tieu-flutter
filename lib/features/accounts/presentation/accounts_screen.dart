@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/finance_providers.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
@@ -15,6 +16,7 @@ import '../../../core/widgets/state_widgets.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
 import '../../../domain/services/finance_calculator.dart';
+import '../../cloud_sync/services/supabase_sync_service.dart';
 
 class AccountsScreen extends ConsumerWidget {
   const AccountsScreen({super.key});
@@ -38,10 +40,14 @@ class AccountsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final locale = ref.watch(appLocaleProvider);
     final accountsState = ref.watch(accountsWithBalanceProvider);
+    final archivedAccountsAsync = ref.watch(archivedAccountsStreamProvider);
+    final archivedAccounts =
+        archivedAccountsAsync.value ?? const <AccountModel>[];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tài khoản và Ví')),
+      appBar: AppBar(title: Text(AppStrings.accountsTitle(locale))),
       body: accountsState.when(
         loading: () => const LoadingPlaceholder(),
         error: (err, _) => ErrorState(
@@ -54,15 +60,8 @@ class AccountsScreen extends ConsumerWidget {
           return ListView(
             padding: AppSpacing.screenPadding,
             children: [
-              // Thẻ Tổng tài sản (#0F3D31)
-              Container(
-                padding: AppSpacing.balanceCardPadding,
-                decoration: BoxDecoration(
-                  color: AppColors.balanceCardBackground,
-                  borderRadius: BorderRadius.circular(
-                    AppSpacing.balanceCardRadius,
-                  ),
-                ),
+              // Thẻ Tổng tài sản (Hero Emerald Gradient)
+              HeroBalanceCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -207,6 +206,44 @@ class AccountsScreen extends ConsumerWidget {
                   ),
                 );
               }),
+              if (archivedAccounts.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.lg),
+                SectionHeader(
+                  title:
+                      '${AppStrings.archivedAccountsTitle(locale)} (${archivedAccounts.length})',
+                ),
+                const SizedBox(height: 12),
+                ...archivedAccounts.map((acc) {
+                  final color = Color(acc.colorValue);
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: AppCard(
+                      padding: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: color.withValues(alpha: 0.12),
+                          foregroundColor: color,
+                          child: Icon(_iconFromCode(acc.iconCode)),
+                        ),
+                        title: Text(acc.name),
+                        subtitle: Text(acc.type.label),
+                        trailing: TextButton(
+                          key: Key('restore_account_${acc.id}'),
+                          onPressed: () async {
+                            await ref
+                                .read(financeRepositoryProvider)
+                                .restoreAccount(acc.id);
+                            await ref
+                                .read(cloudSyncProvider.notifier)
+                                .triggerAutoSyncIfEnabled();
+                          },
+                          child: Text(AppStrings.restoreLabel(locale)),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
             ],
           );
         },
@@ -247,6 +284,7 @@ class AccountsScreen extends ConsumerWidget {
       await ref
           .read(financeRepositoryProvider)
           .deleteOrArchiveAccount(account.id);
+      await ref.read(cloudSyncProvider.notifier).triggerAutoSyncIfEnabled();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Đã xóa / lưu trữ ví "${account.name}"')),
@@ -398,6 +436,9 @@ class AccountsScreen extends ConsumerWidget {
                     await ref
                         .read(financeRepositoryProvider)
                         .saveAccount(model);
+                    await ref
+                        .read(cloudSyncProvider.notifier)
+                        .triggerAutoSyncIfEnabled();
                     if (ctx.mounted) {
                       Navigator.of(ctx).pop();
                     }
@@ -597,6 +638,9 @@ class AccountsScreen extends ConsumerWidget {
                     );
 
                     await repo.saveTransaction(tx);
+                    await ref
+                        .read(cloudSyncProvider.notifier)
+                        .triggerAutoSyncIfEnabled();
                     if (ctx.mounted) {
                       Navigator.of(ctx).pop();
                     }

@@ -28,6 +28,28 @@ class OverviewScreen extends ConsumerStatefulWidget {
 class _OverviewScreenState extends ConsumerState<OverviewScreen> {
   int _touchedPieIndex = -1;
 
+  static const List<IconData> _categoryIcons = [
+    Icons.restaurant,
+    Icons.directions_car,
+    Icons.movie,
+    Icons.receipt_long,
+    Icons.shopping_bag,
+    Icons.medical_services,
+    Icons.school,
+    Icons.payments,
+    Icons.card_giftcard,
+    Icons.trending_up,
+    Icons.attach_money,
+  ];
+
+  IconData _categoryIcon(int? code, IconData fallback) {
+    if (code == null) return fallback;
+    for (final icon in _categoryIcons) {
+      if (icon.codePoint == code) return icon;
+    }
+    return fallback;
+  }
+
   @override
   Widget build(BuildContext context) {
     final locale = ref.watch(appLocaleProvider);
@@ -57,7 +79,7 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
     final categories = categoriesAsync.value ?? const <CategoryModel>[];
     final categoryMap = {for (final c in categories) c.id: c};
 
-    final totalBalance = accountsState.value?.totalBalance ?? 24850000;
+    final totalBalance = accountsState.value?.totalBalance ?? 0;
     final walletItems =
         accountsState.value?.items ??
         const <({AccountModel account, int balance})>[];
@@ -117,22 +139,45 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
           96,
         ),
         children: [
-          // 1. Thẻ số dư nền #0F3D31 + Thu/Chi tháng
-          Container(
-            padding: AppSpacing.balanceCardPadding,
-            decoration: BoxDecoration(
-              color: AppColors.balanceCardBackground,
-              borderRadius: BorderRadius.circular(AppSpacing.balanceCardRadius),
-            ),
+          // 1. Thẻ số dư Hero Emerald Gradient + Thu/Chi tháng
+          HeroBalanceCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  AppStrings.totalBalance(locale),
-                  style: const TextStyle(
-                    color: AppColors.onBalanceCardMuted,
-                    fontSize: 14,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        AppStrings.totalBalance(locale),
+                        style: const TextStyle(
+                          color: AppColors.onBalanceCardMuted,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.onBalanceCardOverlay,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${refDate.month.toString().padLeft(2, '0')}/${refDate.year}',
+                        style: AppTheme.tabularStyle(
+                          const TextStyle(
+                            color: AppColors.onBalanceCard,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
@@ -153,16 +198,33 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
                           borderRadius: BorderRadius.circular(
                             AppSpacing.inputRadius,
                           ),
+                          border: Border.all(
+                            color: AppColors.onBalanceCardDivider,
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              AppStrings.monthlyIncome(locale),
-                              style: const TextStyle(
-                                color: AppColors.onBalanceCardMuted,
-                                fontSize: 12,
-                              ),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.south_west_rounded,
+                                  size: 14,
+                                  color: AppColors.primaryLight,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    AppStrings.monthlyIncome(locale),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.onBalanceCardMuted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: AppSpacing.xxs),
                             Text(
@@ -189,16 +251,33 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
                           borderRadius: BorderRadius.circular(
                             AppSpacing.inputRadius,
                           ),
+                          border: Border.all(
+                            color: AppColors.onBalanceCardDivider,
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              AppStrings.monthlyExpense(locale),
-                              style: const TextStyle(
-                                color: AppColors.onBalanceCardMuted,
-                                fontSize: 12,
-                              ),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.north_east_rounded,
+                                  size: 14,
+                                  color: AppColors.expenseDark,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    AppStrings.monthlyExpense(locale),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.onBalanceCardMuted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: AppSpacing.xxs),
                             Text(
@@ -394,37 +473,53 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
                     final color = Color(
                       cat?.colorValue ?? AppColors.primary.toARGB32(),
                     );
+                    final ratio = monthlyExpense > 0
+                        ? (e.value / monthlyExpense).clamp(0.0, 1.0)
+                        : 0.0;
                     return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: AppSpacing.xxs,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 10,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    color: color,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(
-                                  child: Text(
-                                    cat?.name ?? 'Danh mục',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: color,
+                                        shape: BoxShape.circle,
+                                      ),
                                     ),
-                                  ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        cat?.name ?? 'Danh mục',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
+                              MoneyText(amount: e.value, showSign: false),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: ratio,
+                              minHeight: 5,
+                              backgroundColor: color.withValues(alpha: 0.14),
+                              valueColor: AlwaysStoppedAnimation<Color>(color),
                             ),
                           ),
-                          MoneyText(amount: e.value, showSign: false),
                         ],
                       ),
                     );
@@ -457,25 +552,33 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
               final cat = categoryMap[tx.categoryId];
               final isExp = tx.type == TransactionType.expense;
               final isInc = tx.type == TransactionType.income;
-              final color = isExp
+              final fallbackColor = isExp
                   ? AppColors.expenseFor(context)
                   : (isInc
                         ? AppColors.incomeFor(context)
                         : AppColors.infoFor(context));
+              final avatarColor = cat != null
+                  ? Color(cat.colorValue)
+                  : fallbackColor;
+              final fallbackIcon = isExp
+                  ? Icons.arrow_upward
+                  : (isInc ? Icons.arrow_downward : Icons.swap_horiz);
+              final leadingIcon = _categoryIcon(cat?.iconCode, fallbackIcon);
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                 child: AppCard(
                   padding: EdgeInsets.zero,
                   child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: color.withValues(alpha: 0.15),
-                      foregroundColor: color,
-                      child: Icon(
-                        isExp
-                            ? Icons.arrow_upward
-                            : (isInc ? Icons.arrow_downward : Icons.swap_horiz),
+                    onTap: () => context.push('/transactions/add', extra: tx),
+                    leading: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: avatarColor.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
                       ),
+                      child: Icon(leadingIcon, color: avatarColor, size: 22),
                     ),
                     title: Text(
                       cat?.name ?? tx.type.label,

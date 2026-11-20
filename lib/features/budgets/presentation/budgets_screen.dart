@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/finance_providers.dart';
 import '../../../core/services/budget_notification_service.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -15,6 +16,7 @@ import '../../../core/widgets/state_widgets.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
 import '../../../domain/services/finance_calculator.dart';
+import '../../cloud_sync/services/supabase_sync_service.dart';
 
 class BudgetsScreen extends ConsumerStatefulWidget {
   const BudgetsScreen({super.key});
@@ -123,9 +125,10 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
         )
         .toList();
 
+    final locale = ref.watch(appLocaleProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ngân sách'),
+        title: Text(AppStrings.budgetsTitle(locale)),
         actions: [
           IconButton(
             tooltip: 'Tháng trước',
@@ -145,26 +148,6 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
           ),
         ],
       ),
-      floatingActionButton: Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: FloatingActionButton.extended(
-          key: const Key('add_budget_fab'),
-          backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.onPrimary,
-          onPressed: expenseCategories.isEmpty
-              ? null
-              : () => _showBudgetDialog(
-                  context: context,
-                  expenseCategories: expenseCategories,
-                  existingBudgets: budgets,
-                  editingBudget: null,
-                  month: month,
-                  year: year,
-                ),
-          icon: const Icon(Icons.add),
-          label: const Text('Thiết lập ngân sách'),
-        ),
-      ),
       body: budgetsAsync.hasError
           ? ErrorState(
               message: 'Lỗi tải dữ liệu ngân sách.',
@@ -183,15 +166,8 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                 104,
               ),
               children: [
-                // 1. Thẻ tổng quan Ngân sách còn lại (#0F3D31)
-                Container(
-                  padding: AppSpacing.balanceCardPadding,
-                  decoration: BoxDecoration(
-                    color: AppColors.balanceCardBackground,
-                    borderRadius: BorderRadius.circular(
-                      AppSpacing.balanceCardRadius,
-                    ),
-                  ),
+                // 1. Thẻ tổng quan Ngân sách còn lại (Hero Emerald Gradient)
+                HeroBalanceCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -214,57 +190,107 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                           Theme.of(context).textTheme.headlineMedium,
                         ).copyWith(color: AppColors.onBalanceCard),
                       ),
+                      if (summary.totalLimit > 0) ...[
+                        const SizedBox(height: 12),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: (summary.totalSpent / summary.totalLimit)
+                                .clamp(0.0, 1.0),
+                            minHeight: 7,
+                            backgroundColor: AppColors.onBalanceCardOverlay,
+                            valueColor: const AlwaysStoppedAnimation<Color>(
+                              AppColors.primaryLight,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.md),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Tổng ngân sách',
-                                style: TextStyle(
-                                  color: AppColors.onBalanceCardMuted,
-                                  fontSize: 12,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Tổng ngân sách',
+                                  style: TextStyle(
+                                    color: AppColors.onBalanceCardMuted,
+                                    fontSize: 12,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: AppSpacing.xxs),
-                              Text(
-                                CurrencyFormatter.formatVnd(summary.totalLimit),
-                                style:
-                                    AppTheme.tabularStyle(
-                                      Theme.of(context).textTheme.bodyLarge,
-                                    ).copyWith(
-                                      color: AppColors.onBalanceCard,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ],
+                                const SizedBox(height: AppSpacing.xxs),
+                                Text(
+                                  CurrencyFormatter.formatVnd(
+                                    summary.totalLimit,
+                                  ),
+                                  style:
+                                      AppTheme.tabularStyle(
+                                        Theme.of(context).textTheme.bodyLarge,
+                                      ).copyWith(
+                                        color: AppColors.onBalanceCard,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ],
+                            ),
                           ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              const Text(
-                                'Đã chi trong ngân sách',
-                                style: TextStyle(
-                                  color: AppColors.onBalanceCardMuted,
-                                  fontSize: 12,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                const Text(
+                                  'Đã chi trong ngân sách',
+                                  style: TextStyle(
+                                    color: AppColors.onBalanceCardMuted,
+                                    fontSize: 12,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: AppSpacing.xxs),
-                              Text(
-                                CurrencyFormatter.formatVnd(summary.totalSpent),
-                                style:
-                                    AppTheme.tabularStyle(
-                                      Theme.of(context).textTheme.bodyLarge,
-                                    ).copyWith(
-                                      color: AppColors.onBalanceCard,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ],
+                                const SizedBox(height: AppSpacing.xxs),
+                                Text(
+                                  CurrencyFormatter.formatVnd(
+                                    summary.totalSpent,
+                                  ),
+                                  style:
+                                      AppTheme.tabularStyle(
+                                        Theme.of(context).textTheme.bodyLarge,
+                                      ).copyWith(
+                                        color: AppColors.onBalanceCard,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonalIcon(
+                          key: const Key('add_budget_fab'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.onBalanceCardOverlay,
+                            foregroundColor: AppColors.onBalanceCard,
+                            minimumSize: const Size(
+                              140,
+                              AppSpacing.minTouchTarget,
+                            ),
+                          ),
+                          onPressed: expenseCategories.isEmpty
+                              ? null
+                              : () => _showBudgetDialog(
+                                  context: context,
+                                  expenseCategories: expenseCategories,
+                                  existingBudgets: budgets,
+                                  editingBudget: null,
+                                  month: month,
+                                  year: year,
+                                ),
+                          icon: const Icon(Icons.add),
+                          label: Text(AppStrings.setupBudgetLabel(locale)),
+                        ),
                       ),
                     ],
                   ),
@@ -570,6 +596,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                       await ref
                           .read(financeRepositoryProvider)
                           .softDeleteBudget(editingBudget.id);
+                      await ref
+                          .read(cloudSyncProvider.notifier)
+                          .triggerAutoSyncIfEnabled();
                       if (ctx.mounted) {
                         Navigator.of(ctx).pop();
                       }
@@ -628,6 +657,9 @@ class _BudgetsScreenState extends ConsumerState<BudgetsScreen> {
                           month: month,
                           year: year,
                         );
+                    await ref
+                        .read(cloudSyncProvider.notifier)
+                        .triggerAutoSyncIfEnabled();
 
                     if (ctx.mounted) {
                       Navigator.of(ctx).pop();

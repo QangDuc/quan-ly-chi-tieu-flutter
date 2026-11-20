@@ -6,14 +6,41 @@ import 'core/constants/app_colors.dart';
 import 'core/localization/app_strings.dart';
 import 'core/router/app_router.dart';
 import 'core/services/app_lock_service.dart';
+import 'core/services/app_settings_storage_service.dart';
 import 'core/theme/app_theme.dart';
+import 'data/database/app_database.dart';
+import 'data/repositories/drift_finance_repository.dart';
 import 'features/settings/presentation/settings_screen.dart';
 import 'features/transactions/services/recurring_transaction_service.dart';
+
+Future<void> _processDueRecurringOnStartup() async {
+  final db = AppDatabase();
+  try {
+    final repo = DriftFinanceRepository(db);
+    await RecurringTransactionService.processDueRules(
+      repository: repo,
+      now: DateTime.now(),
+    );
+  } catch (_) {
+    // Bỏ qua lỗi đọc DB lúc khởi động để không chặn mở app
+  } finally {
+    await db.close();
+  }
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RecurringTransactionService.initializeWorkmanager();
-  runApp(const ProviderScope(child: ExpenseManagerApp()));
+  final persistedSettings = await AppSettingsStorageService.load();
+  await _processDueRecurringOnStartup();
+  runApp(
+    ProviderScope(
+      overrides: [
+        persistedAppSettingsProvider.overrideWithValue(persistedSettings),
+      ],
+      child: const ExpenseManagerApp(),
+    ),
+  );
 }
 
 class ExpenseManagerApp extends ConsumerStatefulWidget {

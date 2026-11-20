@@ -11,7 +11,7 @@
 - **Cơ sở dữ liệu**: `drift`, `sqlite3_flutter_libs`, `path_provider`, `path`.
 - **Giao diện, Font & Biểu đồ**: `google_fonts` (Be Vietnam Pro), `fl_chart`, `intl` (`vi_VN`), `uuid`.
 - **Thông báo, Bảo mật & Xuất báo cáo**: `flutter_local_notifications`, `local_auth`, `csv`, `share_plus`.
-- **Nâng cao**: `google_mlkit_text_recognition`, `image_picker`, `workmanager`.
+- **Nâng cao**: `google_mlkit_text_recognition`, `image_picker`, `workmanager`, và **Cloud Sync qua Supabase Auth + PostgreSQL REST API** (`supabase/schema.sql`).
 
 ---
 
@@ -42,7 +42,8 @@ lib/
     ├── budgets/          # Quản lý Ngân sách, Thanh tiến độ (vàng 80%, đỏ 100%), Dự báo vượt ngân sách
     ├── reports/          # Báo cáo thống kê (Tuần/Tháng/Năm/Tùy chọn), PieChart, BarChart 6 tháng, Xuất CSV
     ├── accounts/         # Quản lý Tài khoản & Ví, Chuyển tiền nội bộ giữa các ví
-    └── settings/         # Cài đặt Dark Mode, Đa ngôn ngữ vi/en, Khóa ứng dụng local_auth
+    ├── cloud_sync/       # Đồng bộ đám mây Supabase (Auth + PostgreSQL Last-Write-Wins)
+    └── settings/         # Cài đặt Dark Mode, Đa ngôn ngữ vi/en, Khóa ứng dụng local_auth, Cloud Sync
 ```
 
 ---
@@ -82,9 +83,18 @@ dart run build_runner build --delete-conflicting-outputs
 dart format .
 flutter analyze
 
-# 4. Chạy toàn bộ Unit Test & Widget Test (Giai đoạn 0 -> Giai đoạn 8)
+# 4. Chạy toàn bộ Unit Test & Widget Test (Giai đoạn 0 -> Giai đoạn 12: 46 bài test)
 flutter test --concurrency=1
 
 # 5. Chạy ứng dụng trên thiết bị / máy ảo Android
 flutter run
 ```
+
+---
+
+## 5. Thiết lập Cloud Sync với Supabase (Auth + PostgreSQL)
+
+1. Tạo một Project miễn phí trên [Supabase](https://supabase.com/).
+2. Mở **SQL Editor** trên Supabase Dashboard và chạy toàn bộ nội dung file `supabase/schema.sql` để tạo 5 bảng (`accounts`, `categories`, `recurring_rules`, `budgets`, `transactions`) cùng **Row Level Security (RLS)**.
+3. Trong ứng dụng: vào **Cài đặt → Đồng bộ đám mây (Supabase)** → bấm icon cấu hình (góc phải trên) để nhập `Supabase Project URL` và `Supabase Anon Key` (hoặc giữ chế độ **Demo Cloud nội bộ** khi chạy thử offline/bảo vệ đồ án).
+4. Đăng ký hoặc đăng nhập tài khoản và bấm **Đồng bộ ngay (Push & Pull)** để đồng bộ 2 chiều (Last-Write-Wins theo `updated_at`).

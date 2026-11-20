@@ -40,6 +40,11 @@ class BudgetNotificationService {
         );
         const settings = InitializationSettings(android: androidSettings);
         await _plugin.initialize(settings: settings);
+        await _plugin
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >()
+            ?.requestNotificationsPermission();
       }
       _initialized = true;
     } catch (_) {

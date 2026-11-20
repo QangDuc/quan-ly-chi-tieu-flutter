@@ -26,13 +26,21 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 40, color: colorScheme.onSurfaceVariant),
-            const SizedBox(height: AppSpacing.sm),
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: colorScheme.primary.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 32, color: colorScheme.primary),
+            ),
+            const SizedBox(height: AppSpacing.md),
             Text(
               message,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+                  ?.copyWith(color: colorScheme.onSurfaceVariant, height: 1.4),
             ),
             if (actionLabel != null && onActionPressed != null) ...[
               const SizedBox(height: AppSpacing.md),

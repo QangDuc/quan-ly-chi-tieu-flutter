@@ -99,6 +99,15 @@ class DriftFinanceRepository implements FinanceRepository {
   }
 
   @override
+  Stream<List<AccountModel>> watchArchivedAccounts() {
+    return (_db.select(_db.accounts)
+          ..where((t) => t.deletedAt.isNull() & t.isArchived.equals(true))
+          ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
+        .watch()
+        .map((rows) => rows.map(_mapAccount).toList());
+  }
+
+  @override
   Future<List<AccountModel>> getActiveAccounts() async {
     final rows = await _db.accountsDao.getActiveAccounts();
     return rows.map(_mapAccount).toList();
@@ -131,10 +140,38 @@ class DriftFinanceRepository implements FinanceRepository {
   }
 
   @override
+  Future<void> restoreAccount(String accountId, {DateTime? now}) {
+    final ts = now ?? DateTime.now();
+    return (_db.update(
+      _db.accounts,
+    )..where((t) => t.id.equals(accountId))).write(
+      AccountsCompanion(
+        isArchived: const Value(false),
+        deletedAt: const Value(null),
+        updatedAt: Value(ts),
+      ),
+    );
+  }
+
+  @override
   Stream<List<CategoryModel>> watchActiveCategories({CategoryType? type}) {
     return _db.categoriesDao
         .watchActiveCategories(type: type?.value)
         .map((rows) => rows.map(_mapCategory).toList());
+  }
+
+  @override
+  Stream<List<CategoryModel>> watchArchivedCategories({CategoryType? type}) {
+    final query = _db.select(_db.categories)
+      ..where((t) {
+        final base = t.deletedAt.isNull() & t.isArchived.equals(true);
+        if (type != null) {
+          return base & t.type.equals(type.value);
+        }
+        return base;
+      })
+      ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]);
+    return query.watch().map((rows) => rows.map(_mapCategory).toList());
   }
 
   @override
@@ -166,6 +203,20 @@ class DriftFinanceRepository implements FinanceRepository {
     return _db.categoriesDao.softDeleteOrArchiveCategory(
       categoryId,
       now ?? DateTime.now(),
+    );
+  }
+
+  @override
+  Future<void> restoreCategory(String categoryId, {DateTime? now}) {
+    final ts = now ?? DateTime.now();
+    return (_db.update(
+      _db.categories,
+    )..where((t) => t.id.equals(categoryId))).write(
+      CategoriesCompanion(
+        isArchived: const Value(false),
+        deletedAt: const Value(null),
+        updatedAt: Value(ts),
+      ),
     );
   }
 
@@ -340,6 +391,161 @@ class DriftFinanceRepository implements FinanceRepository {
   @override
   Future<void> softDeleteRecurringRule(String ruleId, {DateTime? now}) {
     return _db.recurringRulesDao.softDeleteRule(ruleId, now ?? DateTime.now());
+  }
+
+  @override
+  Future<List<AccountModel>> getAllAccountsForSync() async {
+    final rows = await _db.select(_db.accounts).get();
+    return rows.map(_mapAccount).toList();
+  }
+
+  @override
+  Future<List<CategoryModel>> getAllCategoriesForSync() async {
+    final rows = await _db.select(_db.categories).get();
+    return rows.map(_mapCategory).toList();
+  }
+
+  @override
+  Future<List<TransactionModel>> getAllTransactionsForSync() async {
+    final rows = await _db.select(_db.transactions).get();
+    return rows.map(_mapTransaction).toList();
+  }
+
+  @override
+  Future<List<BudgetModel>> getAllBudgetsForSync() async {
+    final rows = await _db.select(_db.budgets).get();
+    return rows.map(_mapBudget).toList();
+  }
+
+  @override
+  Future<List<RecurringRuleModel>> getAllRecurringRulesForSync() async {
+    final rows = await _db.select(_db.recurringRules).get();
+    return rows.map(_mapRecurringRule).toList();
+  }
+
+  @override
+  Future<void> upsertAccountFromSync(AccountModel account) {
+    return _db
+        .into(_db.accounts)
+        .insertOnConflictUpdate(
+          AccountsCompanion(
+            id: Value(account.id),
+            name: Value(account.name),
+            type: Value(account.type.value),
+            initialBalance: Value(account.initialBalance),
+            colorValue: Value(account.colorValue),
+            iconCode: Value(account.iconCode),
+            isArchived: Value(account.isArchived),
+            createdAt: Value(account.createdAt),
+            updatedAt: Value(account.updatedAt),
+            deletedAt: Value(account.deletedAt),
+          ),
+        );
+  }
+
+  @override
+  Future<void> upsertCategoryFromSync(CategoryModel category) {
+    return _db
+        .into(_db.categories)
+        .insertOnConflictUpdate(
+          CategoriesCompanion(
+            id: Value(category.id),
+            name: Value(category.name),
+            type: Value(category.type.value),
+            colorValue: Value(category.colorValue),
+            iconCode: Value(category.iconCode),
+            isDefault: Value(category.isDefault),
+            isArchived: Value(category.isArchived),
+            createdAt: Value(category.createdAt),
+            updatedAt: Value(category.updatedAt),
+            deletedAt: Value(category.deletedAt),
+          ),
+        );
+  }
+
+  @override
+  Future<void> upsertTransactionFromSync(TransactionModel transaction) {
+    return _db
+        .into(_db.transactions)
+        .insertOnConflictUpdate(
+          TransactionsCompanion(
+            id: Value(transaction.id),
+            type: Value(transaction.type.value),
+            amount: Value(transaction.amount),
+            accountId: Value(transaction.accountId),
+            toAccountId: Value(transaction.toAccountId),
+            categoryId: Value(transaction.categoryId),
+            transactionDate: Value(transaction.transactionDate),
+            note: Value(transaction.note),
+            recurringRuleId: Value(transaction.recurringRuleId),
+            createdAt: Value(transaction.createdAt),
+            updatedAt: Value(transaction.updatedAt),
+            deletedAt: Value(transaction.deletedAt),
+          ),
+        );
+  }
+
+  @override
+  Future<void> upsertBudgetFromSync(BudgetModel budget) async {
+    final existing = await _db.budgetsDao.getBudgetByCategoryAndPeriod(
+      budget.categoryId,
+      budget.month,
+      budget.year,
+    );
+    if (existing != null && existing.id != budget.id) {
+      await (_db.update(
+        _db.budgets,
+      )..where((t) => t.id.equals(existing.id))).write(
+        BudgetsCompanion(
+          amountLimit: Value(budget.amountLimit),
+          notified80: Value(budget.notified80),
+          notified100: Value(budget.notified100),
+          updatedAt: Value(budget.updatedAt),
+          deletedAt: Value(budget.deletedAt),
+        ),
+      );
+      return;
+    }
+
+    await _db
+        .into(_db.budgets)
+        .insertOnConflictUpdate(
+          BudgetsCompanion(
+            id: Value(budget.id),
+            categoryId: Value(budget.categoryId),
+            amountLimit: Value(budget.amountLimit),
+            month: Value(budget.month),
+            year: Value(budget.year),
+            notified80: Value(budget.notified80),
+            notified100: Value(budget.notified100),
+            createdAt: Value(budget.createdAt),
+            updatedAt: Value(budget.updatedAt),
+            deletedAt: Value(budget.deletedAt),
+          ),
+        );
+  }
+
+  @override
+  Future<void> upsertRecurringRuleFromSync(RecurringRuleModel rule) {
+    return _db
+        .into(_db.recurringRules)
+        .insertOnConflictUpdate(
+          RecurringRulesCompanion(
+            id: Value(rule.id),
+            type: Value(rule.type.value),
+            amount: Value(rule.amount),
+            accountId: Value(rule.accountId),
+            categoryId: Value(rule.categoryId),
+            note: Value(rule.note),
+            frequency: Value(rule.frequency.value),
+            anchorDay: Value(rule.anchorDay),
+            nextRunDate: Value(rule.nextRunDate),
+            isActive: Value(rule.isActive),
+            createdAt: Value(rule.createdAt),
+            updatedAt: Value(rule.updatedAt),
+            deletedAt: Value(rule.deletedAt),
+          ),
+        );
   }
 }
 

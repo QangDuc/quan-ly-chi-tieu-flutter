@@ -9,11 +9,25 @@ final activeAccountsStreamProvider = StreamProvider<List<AccountModel>>((ref) {
   return repo.watchActiveAccounts();
 });
 
+final archivedAccountsStreamProvider = StreamProvider<List<AccountModel>>((
+  ref,
+) {
+  final repo = ref.watch(financeRepositoryProvider);
+  return repo.watchArchivedAccounts();
+});
+
 final activeCategoriesStreamProvider = StreamProvider<List<CategoryModel>>((
   ref,
 ) {
   final repo = ref.watch(financeRepositoryProvider);
   return repo.watchActiveCategories();
+});
+
+final archivedCategoriesStreamProvider = StreamProvider<List<CategoryModel>>((
+  ref,
+) {
+  final repo = ref.watch(financeRepositoryProvider);
+  return repo.watchArchivedCategories();
 });
 
 final activeTransactionsStreamProvider = StreamProvider<List<TransactionModel>>(

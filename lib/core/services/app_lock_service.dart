@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 
+import 'app_settings_storage_service.dart';
+
 class AppLockState {
   final bool isEnabled;
   final bool isLocked;
@@ -49,12 +51,18 @@ final appLockServiceProvider = Provider<AppLockService>((ref) {
 
 class AppLockNotifier extends Notifier<AppLockState> {
   @override
-  AppLockState build() => const AppLockState();
+  AppLockState build() {
+    final enabled = ref.read(persistedAppSettingsProvider).appLockEnabled;
+    return AppLockState(isEnabled: enabled, isLocked: enabled);
+  }
 
   void setEnabled(bool enabled) {
     state = state.copyWith(
       isEnabled: enabled,
       isLocked: enabled ? state.isLocked : false,
+    );
+    AppSettingsStorageService.update(
+      (s) => s.copyWith(appLockEnabled: enabled),
     );
   }
 

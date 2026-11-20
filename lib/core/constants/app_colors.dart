@@ -20,14 +20,37 @@ class AppColors {
   static const Color outlineDark = Color(0xFF2D4238);
 
   // Màu thương hiệu & ngữ nghĩa nghiệp vụ
+  static const Color transparent = Color(0x00000000);
   static const Color primary = Color(0xFF0F7B5F);
   static const Color primaryLight = Color(0xFF34B891);
   static const Color balanceCardBackground = Color(0xFF0F3D31);
+  static const Color balanceCardGradientStart = Color(0xFF0B3328);
+  static const Color balanceCardGradientEnd = Color(0xFF145A47);
+  static const Color balanceCardHighlight = Color(0x1A6EE7B7);
   static const Color onBalanceCard = Color(0xFFFFFFFF);
   static const Color onBalanceCardMuted = Color(0xCCFFFFFF);
   static const Color onBalanceCardOverlay = Color(0x26FFFFFF);
   static const Color onBalanceCardDivider = Color(0x3DFFFFFF);
   static const Color onPrimary = Color(0xFFFFFFFF);
+
+  static const Color cardShadowLight = Color(0x120F3D31);
+  static const Color cardShadowDark = Color(0x3D000000);
+
+  static const LinearGradient heroGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [
+      balanceCardGradientStart,
+      balanceCardBackground,
+      balanceCardGradientEnd,
+    ],
+  );
+
+  static Color cardShadowFor(BuildContext context) {
+    return Theme.of(context).brightness == Brightness.dark
+        ? cardShadowDark
+        : cardShadowLight;
+  }
 
   static const Color expense = Color(0xFFC2410C);
   static const Color expenseDark = Color(0xFFFB923C);

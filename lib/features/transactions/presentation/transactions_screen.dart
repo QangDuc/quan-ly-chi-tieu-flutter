@@ -5,13 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/finance_providers.dart';
+import '../../../core/services/budget_notification_service.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/money_text.dart';
 import '../../../core/widgets/state_widgets.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
+import '../../cloud_sync/services/supabase_sync_service.dart';
 import 'recurring_rules_screen.dart';
 import 'transaction_form_screen.dart';
 
@@ -28,6 +31,28 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   String _searchQuery = '';
   TransactionType? _filterType;
   String? _filterAccountId;
+
+  static const List<IconData> _categoryIcons = [
+    Icons.restaurant,
+    Icons.directions_car,
+    Icons.movie,
+    Icons.receipt_long,
+    Icons.shopping_bag,
+    Icons.medical_services,
+    Icons.school,
+    Icons.payments,
+    Icons.card_giftcard,
+    Icons.trending_up,
+    Icons.attach_money,
+  ];
+
+  IconData _categoryIcon(int? code, IconData fallback) {
+    if (code == null) return fallback;
+    for (final icon in _categoryIcons) {
+      if (icon.codePoint == code) return icon;
+    }
+    return fallback;
+  }
 
   @override
   void dispose() {
@@ -49,6 +74,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final locale = ref.watch(appLocaleProvider);
     final transactionsAsync = ref.watch(activeTransactionsStreamProvider);
     final accountsAsync = ref.watch(activeAccountsStreamProvider);
     final categoriesAsync = ref.watch(activeCategoriesStreamProvider);
@@ -62,7 +88,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Giao dịch'),
+        title: Text(AppStrings.transactionsTitle(locale)),
         actions: [
           IconButton(
             key: const Key('open_recurring_rules_button'),
@@ -104,7 +130,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   key: const Key('transaction_search_input'),
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: 'Tìm theo ghi chú, danh mục, ví...',
+                    hintText: AppStrings.searchTransactionsHint(locale),
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
@@ -261,43 +287,65 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
+                        Container(
+                          margin: const EdgeInsets.symmetric(
                             vertical: AppSpacing.sm,
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.65),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                DateFormat('dd/MM/yyyy').format(day),
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
                               Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  if (dayIncome > 0)
-                                    MoneyText(
-                                      amount: dayIncome,
-                                      type: TransactionType.income,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                      ),
+                                  Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 13,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    DateFormat('dd/MM/yyyy').format(day),
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: theme.colorScheme.onSurfaceVariant,
                                     ),
-                                  if (dayIncome > 0 && dayExpense > 0)
-                                    const SizedBox(width: AppSpacing.sm),
-                                  if (dayExpense > 0)
-                                    MoneyText(
-                                      amount: dayExpense,
-                                      type: TransactionType.expense,
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
+                                  ),
                                 ],
+                              ),
+                              Flexible(
+                                child: Wrap(
+                                  spacing: AppSpacing.sm,
+                                  alignment: WrapAlignment.end,
+                                  children: [
+                                    if (dayIncome > 0)
+                                      MoneyText(
+                                        amount: dayIncome,
+                                        type: TransactionType.income,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    if (dayExpense > 0)
+                                      MoneyText(
+                                        amount: dayExpense,
+                                        type: TransactionType.expense,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -376,7 +424,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         ),
         onDismissed: (_) async {
           final repo = ref.read(financeRepositoryProvider);
+          final notifService = ref.read(budgetNotificationServiceProvider);
+          final syncNotifier = ref.read(cloudSyncProvider.notifier);
           await repo.softDeleteTransaction(tx.id);
+          if (tx.type == TransactionType.expense) {
+            await notifService.checkAndNotifyBudgets(
+              repository: repo,
+              month: tx.transactionDate.month,
+              year: tx.transactionDate.year,
+            );
+          }
+          await syncNotifier.triggerAutoSyncIfEnabled();
           if (!context.mounted) return;
           ScaffoldMessenger.of(context).clearSnackBars();
           ScaffoldMessenger.of(context).showSnackBar(
@@ -384,8 +442,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               content: Text('Đã xóa giao dịch "$title"'),
               action: SnackBarAction(
                 label: 'Hoàn tác',
-                onPressed: () {
-                  repo.restoreTransaction(tx.id);
+                onPressed: () async {
+                  await repo.restoreTransaction(tx.id);
+                  if (tx.type == TransactionType.expense) {
+                    await notifService.checkAndNotifyBudgets(
+                      repository: repo,
+                      month: tx.transactionDate.month,
+                      year: tx.transactionDate.year,
+                    );
+                  }
+                  await syncNotifier.triggerAutoSyncIfEnabled();
                 },
               ),
             ),
@@ -402,10 +468,19 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 ),
               );
             },
-            leading: CircleAvatar(
-              backgroundColor: amountColor.withValues(alpha: 0.15),
-              foregroundColor: amountColor,
-              child: Icon(leadingIcon),
+            leading: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: (cat != null ? Color(cat.colorValue) : amountColor)
+                    .withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                _categoryIcon(cat?.iconCode, leadingIcon),
+                color: cat != null ? Color(cat.colorValue) : amountColor,
+                size: 22,
+              ),
             ),
             title: Text(
               title,

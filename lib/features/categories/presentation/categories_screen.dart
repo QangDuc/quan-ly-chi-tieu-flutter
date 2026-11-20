@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/finance_providers.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/state_widgets.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
+import '../../cloud_sync/services/supabase_sync_service.dart';
 
 class CategoriesScreen extends ConsumerStatefulWidget {
   const CategoriesScreen({super.key});
@@ -61,11 +63,15 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
 
   @override
   Widget build(BuildContext context) {
+    final locale = ref.watch(appLocaleProvider);
     final categoriesAsync = ref.watch(activeCategoriesStreamProvider);
+    final archivedCategoriesAsync = ref.watch(archivedCategoriesStreamProvider);
+    final archivedCategories =
+        archivedCategoriesAsync.value ?? const <CategoryModel>[];
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Danh mục Thu / Chi'),
+        title: Text(AppStrings.categoriesTitle(locale)),
         bottom: TabBar(
           controller: _tabController,
           tabs: const [
@@ -95,12 +101,30 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
           final incomeCats = allCategories
               .where((c) => c.type == CategoryType.income)
               .toList();
+          final archivedExpense = archivedCategories
+              .where((c) => c.type == CategoryType.expense)
+              .toList();
+          final archivedIncome = archivedCategories
+              .where((c) => c.type == CategoryType.income)
+              .toList();
 
           return TabBarView(
             controller: _tabController,
             children: [
-              _buildCategoryList(context, expenseCats, CategoryType.expense),
-              _buildCategoryList(context, incomeCats, CategoryType.income),
+              _buildCategoryList(
+                context,
+                locale,
+                expenseCats,
+                archivedExpense,
+                CategoryType.expense,
+              ),
+              _buildCategoryList(
+                context,
+                locale,
+                incomeCats,
+                archivedIncome,
+                CategoryType.income,
+              ),
             ],
           );
         },
@@ -110,10 +134,12 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
 
   Widget _buildCategoryList(
     BuildContext context,
+    Locale locale,
     List<CategoryModel> items,
+    List<CategoryModel> archivedItems,
     CategoryType type,
   ) {
-    if (items.isEmpty) {
+    if (items.isEmpty && archivedItems.isEmpty) {
       return Padding(
         padding: AppSpacing.screenPadding,
         child: EmptyState(
@@ -125,49 +151,106 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
       );
     }
 
-    return ListView.separated(
+    return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
         AppSpacing.md,
         AppSpacing.md,
         88,
       ),
-      itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final cat = items[index];
-        final color = Color(cat.colorValue);
-
-        return AppCard(
-          padding: EdgeInsets.zero,
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: color.withValues(alpha: 0.15),
-              foregroundColor: color,
-              child: Icon(_iconFromCode(cat.iconCode)),
+      children: [
+        if (items.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: EmptyState(
+              icon: Icons.category_outlined,
+              message: 'Chưa có danh mục hoạt động trong nhóm này.',
+              actionLabel: 'Thêm danh mục',
+              onActionPressed: () => _showCategoryDialog(context, null, type),
             ),
-            title: Text(
-              cat.name,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(type.label),
-            trailing: PopupMenuButton<String>(
-              tooltip: 'Tùy chọn danh mục',
-              onSelected: (val) async {
-                if (val == 'edit') {
-                  await _showCategoryDialog(context, cat, cat.type);
-                } else if (val == 'delete') {
-                  await _confirmDeleteOrArchiveCategory(context, cat);
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('Đổi tên / Sửa')),
-                PopupMenuItem(value: 'delete', child: Text('Xóa / Lưu trữ')),
-              ],
-            ),
+          )
+        else
+          ...items.map((cat) {
+            final color = Color(cat.colorValue);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppCard(
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: color.withValues(alpha: 0.15),
+                    foregroundColor: color,
+                    child: Icon(_iconFromCode(cat.iconCode)),
+                  ),
+                  title: Text(
+                    cat.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(type.label),
+                  trailing: PopupMenuButton<String>(
+                    tooltip: 'Tùy chọn danh mục',
+                    onSelected: (val) async {
+                      if (val == 'edit') {
+                        await _showCategoryDialog(context, cat, cat.type);
+                      } else if (val == 'delete') {
+                        await _confirmDeleteOrArchiveCategory(context, cat);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: 'edit',
+                        child: Text('Đổi tên / Sửa'),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Text('Xóa / Lưu trữ'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        if (archivedItems.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            '${AppStrings.archivedCategoriesTitle(locale)} (${archivedItems.length})',
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
-        );
-      },
+          const SizedBox(height: AppSpacing.sm),
+          ...archivedItems.map((cat) {
+            final color = Color(cat.colorValue);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: AppCard(
+                padding: EdgeInsets.zero,
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: color.withValues(alpha: 0.12),
+                    foregroundColor: color,
+                    child: Icon(_iconFromCode(cat.iconCode)),
+                  ),
+                  title: Text(cat.name),
+                  subtitle: Text(type.label),
+                  trailing: TextButton(
+                    key: Key('restore_category_${cat.id}'),
+                    onPressed: () async {
+                      await ref
+                          .read(financeRepositoryProvider)
+                          .restoreCategory(cat.id);
+                      await ref
+                          .read(cloudSyncProvider.notifier)
+                          .triggerAutoSyncIfEnabled();
+                    },
+                    child: Text(AppStrings.restoreLabel(locale)),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+      ],
     );
   }
 
@@ -203,6 +286,7 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
       await ref
           .read(financeRepositoryProvider)
           .deleteOrArchiveCategory(category.id);
+      await ref.read(cloudSyncProvider.notifier).triggerAutoSyncIfEnabled();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Đã xóa / lưu trữ "${category.name}"')),
@@ -344,6 +428,9 @@ class _CategoriesScreenState extends ConsumerState<CategoriesScreen>
                     await ref
                         .read(financeRepositoryProvider)
                         .saveCategory(model);
+                    await ref
+                        .read(cloudSyncProvider.notifier)
+                        .triggerAutoSyncIfEnabled();
                     if (ctx.mounted) {
                       Navigator.of(ctx).pop();
                     }

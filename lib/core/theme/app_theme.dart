@@ -147,22 +147,49 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: scaffoldBackgroundColor,
         foregroundColor: colorScheme.onSurface,
+        surfaceTintColor: AppColors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
         centerTitle: false,
         titleTextStyle: GoogleFonts.beVietnamPro(
           fontSize: 20,
           fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
           color: colorScheme.onSurface,
         ),
       ),
       cardTheme: CardThemeData(
         color: colorScheme.surface,
+        surfaceTintColor: AppColors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
           side: BorderSide(color: outlineColor.withValues(alpha: 0.65)),
         ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: colorScheme.surface,
+        surfaceTintColor: AppColors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.balanceCardRadius),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.inputRadius),
+        ),
+        side: BorderSide(color: outlineColor.withValues(alpha: 0.7)),
+      ),
+      dividerTheme: DividerThemeData(
+        color: outlineColor.withValues(alpha: 0.55),
+        thickness: 1,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

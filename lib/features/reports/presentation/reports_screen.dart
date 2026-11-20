@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/finance_providers.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
@@ -34,6 +35,7 @@ class ReportsScreen extends ConsumerStatefulWidget {
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   ReportFilterPeriod _selectedPeriod = ReportFilterPeriod.month;
+  CategoryType _pieChartType = CategoryType.expense;
   DateTimeRange? _customRange;
   int _periodOffset = 0;
   int _touchedPieIndex = -1;
@@ -83,6 +85,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final locale = ref.watch(appLocaleProvider);
     final refDate = ref.watch(currentReferenceDateProvider);
     final transactionsAsync = ref.watch(activeTransactionsStreamProvider);
     final accountsAsync = ref.watch(activeAccountsStreamProvider);
@@ -97,11 +100,30 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
     final anchor = _shiftedReference(refDate);
     final range = _resolveDateRange(refDate);
+    final rangeTransactions = FinanceCalculator.filterTransactionsByRange(
+      transactions: transactions,
+      startDate: range.start,
+      endDate: range.end,
+    );
     final summary = FinanceCalculator.calculateRangeSummary(
       transactions: transactions,
       startDate: range.start,
       endDate: range.end,
     );
+    final incomeByCategory = <String, int>{};
+    final topExpenses =
+        rangeTransactions
+            .where((t) => t.type == TransactionType.expense)
+            .toList()
+          ..sort((a, b) => b.amount.compareTo(a.amount));
+    for (final tx in rangeTransactions) {
+      if (tx.type == TransactionType.income && tx.categoryId != null) {
+        incomeByCategory[tx.categoryId!] =
+            (incomeByCategory[tx.categoryId!] ?? 0) + tx.amount;
+      }
+    }
+    final top5Expenses = topExpenses.take(5).toList();
+
     final trend6Months = FinanceCalculator.calculateLast6MonthsTrend(
       transactions: transactions,
       currentMonth: anchor.month,
@@ -114,12 +136,15 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     );
 
     final dateFmt = DateFormat('dd/MM/yyyy');
-    final pieEntries = summary.expenseByCategory.entries.toList();
+    final isExpensePie = _pieChartType == CategoryType.expense;
+    final pieMap = isExpensePie ? summary.expenseByCategory : incomeByCategory;
+    final pieTotal = isExpensePie ? summary.totalExpense : summary.totalIncome;
+    final pieEntries = pieMap.entries.toList();
     final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Báo cáo'),
+        title: Text(AppStrings.reportsTitle(locale)),
         actions: [
           TextButton.icon(
             key: const Key('export_csv_button'),
@@ -141,7 +166,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               }
             },
             icon: const Icon(Icons.table_view_outlined, size: 18),
-            label: const Text('Xuất CSV'),
+            label: Text(AppStrings.exportCsvLabel(locale)),
           ),
         ],
       ),
@@ -232,14 +257,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 const SizedBox(height: AppSpacing.md),
 
                 // 2. Thẻ Tổng hợp Thu / Chi & Tỷ lệ tiết kiệm
-                Container(
-                  padding: AppSpacing.balanceCardPadding,
-                  decoration: BoxDecoration(
-                    color: AppColors.balanceCardBackground,
-                    borderRadius: BorderRadius.circular(
-                      AppSpacing.balanceCardRadius,
-                    ),
-                  ),
+                HeroBalanceCard(
                   child: Column(
                     children: [
                       Row(
@@ -374,21 +392,52 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
                 const SizedBox(height: 20),
 
-                // 4. Biểu đồ tròn Chi theo danh mục (chạm vào lát hiện tooltip)
+                // 4. Biểu đồ tròn Chi / Thu theo danh mục (chạm vào lát hiện tooltip)
                 AppCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Cơ cấu chi tiêu theo danh mục',
+                        isExpensePie
+                            ? AppStrings.expenseBreakdownTitle(locale)
+                            : AppStrings.incomeBreakdownTitle(locale),
                         style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      SegmentedButton<CategoryType>(
+                        key: const Key('report_pie_type_segmented'),
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        segments: const [
+                          ButtonSegment(
+                            value: CategoryType.expense,
+                            label: Text('Chi tiêu'),
+                          ),
+                          ButtonSegment(
+                            value: CategoryType.income,
+                            label: Text('Thu nhập'),
+                          ),
+                        ],
+                        selected: {_pieChartType},
+                        onSelectionChanged: (sel) {
+                          setState(() {
+                            _pieChartType = sel.first;
+                            _touchedPieIndex = -1;
+                          });
+                        },
                       ),
                       const SizedBox(height: AppSpacing.md),
                       if (pieEntries.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(AppSpacing.lg),
+                        Padding(
+                          padding: const EdgeInsets.all(AppSpacing.lg),
                           child: Center(
-                            child: Text('Chưa có dữ liệu chi tiêu trong kỳ.'),
+                            child: Text(
+                              isExpensePie
+                                  ? 'Chưa có dữ liệu chi tiêu trong kỳ.'
+                                  : 'Chưa có dữ liệu thu nhập trong kỳ.',
+                            ),
                           ),
                         )
                       else ...[
@@ -398,10 +447,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                             builder: (context) {
                               final touched = pieEntries[_touchedPieIndex];
                               final cat = categoryMap[touched.key];
-                              final pct = summary.totalExpense > 0
-                                  ? ((touched.value * 100) /
-                                            summary.totalExpense)
-                                        .round()
+                              final pct = pieTotal > 0
+                                  ? ((touched.value * 100) / pieTotal).round()
                                   : 0;
                               return Container(
                                 margin: const EdgeInsets.only(
@@ -432,7 +479,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                     ),
                                     MoneyText(
                                       amount: touched.value,
-                                      type: TransactionType.expense,
+                                      type: isExpensePie
+                                          ? TransactionType.expense
+                                          : TransactionType.income,
                                     ),
                                   ],
                                 ),
@@ -442,7 +491,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         ],
                         Semantics(
                           label:
-                              'Biểu đồ tròn cơ cấu chi tiêu theo danh mục, tổng chi ${CurrencyFormatter.formatVnd(summary.totalExpense)}',
+                              'Biểu đồ tròn cơ cấu ${isExpensePie ? 'chi tiêu' : 'thu nhập'} theo danh mục, tổng ${CurrencyFormatter.formatVnd(pieTotal)}',
                           child: SizedBox(
                             height: 200,
                             child: PieChart(
@@ -472,10 +521,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                                         AppColors.primary.toARGB32(),
                                   );
                                   final isTouched = i == _touchedPieIndex;
-                                  final pct = summary.totalExpense > 0
-                                      ? ((entry.value * 100) /
-                                                summary.totalExpense)
-                                            .round()
+                                  final pct = pieTotal > 0
+                                      ? ((entry.value * 100) / pieTotal).round()
                                       : 0;
                                   return PieChartSectionData(
                                     color: color,
@@ -501,37 +548,61 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           final color = Color(
                             cat?.colorValue ?? AppColors.primary.toARGB32(),
                           );
+                          final ratio = pieTotal > 0
+                              ? (entry.value / pieTotal).clamp(0.0, 1.0)
+                              : 0.0;
                           return Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: AppSpacing.xxs,
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 12,
-                                        height: 12,
-                                        decoration: BoxDecoration(
-                                          color: color,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: AppSpacing.sm),
-                                      Expanded(
-                                        child: Text(
-                                          cat?.name ?? 'Danh mục',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 12,
+                                            height: 12,
+                                            decoration: BoxDecoration(
+                                              color: color,
+                                              shape: BoxShape.circle,
+                                            ),
                                           ),
-                                        ),
+                                          const SizedBox(width: AppSpacing.sm),
+                                          Expanded(
+                                            child: Text(
+                                              cat?.name ?? 'Danh mục',
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
+                                    ),
+                                    MoneyText(
+                                      amount: entry.value,
+                                      showSign: false,
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 4),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(4),
+                                  child: LinearProgressIndicator(
+                                    value: ratio,
+                                    minHeight: 5,
+                                    backgroundColor: color.withValues(
+                                      alpha: 0.14,
+                                    ),
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      color,
+                                    ),
                                   ),
                                 ),
-                                MoneyText(amount: entry.value, showSign: false),
                               ],
                             ),
                           );
@@ -553,28 +624,40 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         style: theme.textTheme.titleMedium,
                       ),
                       const SizedBox(height: AppSpacing.sm),
-                      Row(
+                      Wrap(
+                        spacing: AppSpacing.md,
+                        runSpacing: AppSpacing.xxs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Container(
-                            width: 12,
-                            height: 12,
-                            color: AppColors.incomeFor(context),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 12,
+                                height: 12,
+                                color: AppColors.incomeFor(context),
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                'Thu nhập',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'Thu nhập',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Container(
-                            width: 12,
-                            height: 12,
-                            color: AppColors.expenseFor(context),
-                          ),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'Chi tiêu',
-                            style: TextStyle(fontSize: 12),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 12,
+                                height: 12,
+                                color: AppColors.expenseFor(context),
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                'Chi tiêu',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -664,6 +747,71 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                           ),
                         ),
                       ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 20),
+
+                // 6. Top khoản chi lớn nhất trong kỳ
+                AppCard(
+                  key: const Key('report_top_expenses_card'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        AppStrings.topExpensesTitle(locale),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (top5Expenses.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(
+                            vertical: AppSpacing.md,
+                          ),
+                          child: Text('Chưa có khoản chi nào trong kỳ.'),
+                        )
+                      else
+                        ...top5Expenses.asMap().entries.map((entry) {
+                          final idx = entry.key + 1;
+                          final tx = entry.value;
+                          final cat = categoryMap[tx.categoryId];
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.xxs,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '$idx. ${cat?.name ?? 'Chi tiêu'}${tx.note != null && tx.note!.isNotEmpty ? ' • ${tx.note}' : ''}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        dateFmt.format(tx.transactionDate),
+                                        style: theme.textTheme.bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                MoneyText(
+                                  amount: tx.amount,
+                                  type: TransactionType.expense,
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
                     ],
                   ),
                 ),

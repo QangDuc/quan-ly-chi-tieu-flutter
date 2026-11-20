@@ -36,40 +36,29 @@ class MainShellScaffold extends ConsumerWidget {
           child: navigationShell,
         ),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      floatingActionButtonLocation: const _LoweredCenterDockedFabLocation(),
       floatingActionButton: Semantics(
         button: true,
         label: AppStrings.navAdd(locale),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 56,
-              height: 56,
-              child: FloatingActionButton(
-                key: const Key('center_add_fab'),
-                tooltip: AppStrings.navAdd(locale),
-                elevation: 2,
-                shape: const CircleBorder(),
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.onPrimary,
-                onPressed: () => context.push('/transactions/add'),
-                child: const Icon(Icons.add, size: 28),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              AppStrings.navAdd(locale),
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(fontSize: 11, fontWeight: FontWeight.w600),
-            ),
-          ],
+        child: SizedBox(
+          width: 50,
+          height: 50,
+          child: FloatingActionButton(
+            key: const Key('center_add_fab'),
+            tooltip: AppStrings.navAdd(locale),
+            elevation: 2,
+            shape: const CircleBorder(),
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.onPrimary,
+            onPressed: () => context.push('/transactions/add'),
+            child: const Icon(Icons.add, size: 26),
+          ),
         ),
       ),
       bottomNavigationBar: BottomAppBar(
         padding: EdgeInsets.zero,
         height: 72,
-        notchMargin: AppSpacing.sm,
+        notchMargin: 5,
         shape: const CircularNotchedRectangle(),
         color: Theme.of(context).navigationBarTheme.backgroundColor,
         child: Row(
@@ -92,7 +81,26 @@ class MainShellScaffold extends ConsumerWidget {
                 onTap: () => _onTabSelected(1),
               ),
             ),
-            const SizedBox(width: 68),
+            SizedBox(
+              width: 68,
+              child: InkWell(
+                onTap: () => context.push('/transactions/add'),
+                borderRadius: BorderRadius.circular(12),
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      AppStrings.navAdd(locale),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ),
+            ),
             Expanded(
               child: _NavTabButton(
                 icon: Icons.pie_chart_outline,
@@ -118,6 +126,18 @@ class MainShellScaffold extends ConsumerWidget {
   }
 }
 
+class _LoweredCenterDockedFabLocation extends FloatingActionButtonLocation {
+  const _LoweredCenterDockedFabLocation();
+
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry scaffoldGeometry) {
+    final base = FloatingActionButtonLocation.centerDocked.getOffset(
+      scaffoldGeometry,
+    );
+    return Offset(base.dx, base.dy + 10);
+  }
+}
+
 class _NavTabButton extends StatelessWidget {
   final IconData icon;
   final IconData selectedIcon;
@@ -139,6 +159,7 @@ class _NavTabButton extends StatelessWidget {
     final activeColor = colorScheme.primary;
     final inactiveColor = colorScheme.onSurfaceVariant;
     final color = isSelected ? activeColor : inactiveColor;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
     return Semantics(
       selected: isSelected,
@@ -146,6 +167,7 @@ class _NavTabButton extends StatelessWidget {
       label: label,
       child: InkWell(
         onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(
             minHeight: AppSpacing.minTouchTarget,
@@ -153,15 +175,19 @@ class _NavTabButton extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
+              AnimatedContainer(
+                duration: disableAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                padding: EdgeInsets.symmetric(
+                  horizontal: isSelected ? 16 : 12,
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? activeColor.withValues(alpha: 0.14)
-                      : null,
+                      ? activeColor.withValues(alpha: 0.16)
+                      : AppColors.transparent,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Icon(
@@ -177,7 +203,7 @@ class _NavTabButton extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   fontSize: 11,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   color: color,
                 ),
               ),

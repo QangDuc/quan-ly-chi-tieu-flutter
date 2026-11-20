@@ -3,15 +3,19 @@ import '../models/domain_models.dart';
 abstract class FinanceRepository {
   // Accounts
   Stream<List<AccountModel>> watchActiveAccounts();
+  Stream<List<AccountModel>> watchArchivedAccounts();
   Future<List<AccountModel>> getActiveAccounts();
   Future<void> saveAccount(AccountModel account);
   Future<void> deleteOrArchiveAccount(String accountId, {DateTime? now});
+  Future<void> restoreAccount(String accountId, {DateTime? now});
 
   // Categories
   Stream<List<CategoryModel>> watchActiveCategories({CategoryType? type});
+  Stream<List<CategoryModel>> watchArchivedCategories({CategoryType? type});
   Future<List<CategoryModel>> getActiveCategories({CategoryType? type});
   Future<void> saveCategory(CategoryModel category);
   Future<void> deleteOrArchiveCategory(String categoryId, {DateTime? now});
+  Future<void> restoreCategory(String categoryId, {DateTime? now});
 
   // Transactions
   Stream<List<TransactionModel>> watchActiveTransactions();
@@ -31,4 +35,17 @@ abstract class FinanceRepository {
   Future<List<RecurringRuleModel>> getActiveRecurringRules();
   Future<void> saveRecurringRule(RecurringRuleModel rule);
   Future<void> softDeleteRecurringRule(String ruleId, {DateTime? now});
+
+  // Cloud Sync (bao gồm cả bản ghi đã xóa mềm / lưu trữ để đồng bộ 2 chiều)
+  Future<List<AccountModel>> getAllAccountsForSync();
+  Future<List<CategoryModel>> getAllCategoriesForSync();
+  Future<List<TransactionModel>> getAllTransactionsForSync();
+  Future<List<BudgetModel>> getAllBudgetsForSync();
+  Future<List<RecurringRuleModel>> getAllRecurringRulesForSync();
+
+  Future<void> upsertAccountFromSync(AccountModel account);
+  Future<void> upsertCategoryFromSync(CategoryModel category);
+  Future<void> upsertTransactionFromSync(TransactionModel transaction);
+  Future<void> upsertBudgetFromSync(BudgetModel budget);
+  Future<void> upsertRecurringRuleFromSync(RecurringRuleModel rule);
 }

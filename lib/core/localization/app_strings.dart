@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/app_settings_storage_service.dart';
+
 class LocaleNotifier extends Notifier<Locale> {
   @override
-  Locale build() => const Locale('vi', 'VN');
+  Locale build() {
+    final code = ref.read(persistedAppSettingsProvider).languageCode;
+    return code == 'en' ? const Locale('en', 'US') : const Locale('vi', 'VN');
+  }
 
   void setLocale(Locale locale) {
     state = locale;
+    AppSettingsStorageService.update(
+      (s) => s.copyWith(languageCode: locale.languageCode),
+    );
   }
 }
 
@@ -63,4 +71,65 @@ class AppStrings {
   static String unlockWithBiometrics(Locale l) => isEnglish(l)
       ? 'Unlock with Biometrics / PIN'
       : 'Mở khóa bằng Vân tay / Mã PIN';
+
+  static String cloudSyncTitle(Locale l) =>
+      isEnglish(l) ? 'Cloud Sync (Supabase)' : 'Đồng bộ đám mây (Supabase)';
+  static String cloudSyncSubtitleDisconnected(Locale l) => isEnglish(l)
+      ? 'Sign in to sync data with PostgreSQL'
+      : 'Đăng nhập để đồng bộ dữ liệu lên PostgreSQL';
+
+  // Màn Giao dịch & Form giao dịch
+  static String transactionsTitle(Locale l) =>
+      isEnglish(l) ? 'Transactions' : 'Giao dịch';
+  static String recurringRulesTitle(Locale l) =>
+      isEnglish(l) ? 'Recurring Rules' : 'Giao dịch định kỳ';
+  static String addTransactionTitle(Locale l) =>
+      isEnglish(l) ? 'Add Transaction' : 'Thêm giao dịch';
+  static String editTransactionTitle(Locale l) =>
+      isEnglish(l) ? 'Edit Transaction' : 'Sửa giao dịch';
+  static String searchTransactionsHint(Locale l) => isEnglish(l)
+      ? 'Search by note, category, wallet...'
+      : 'Tìm theo ghi chú, danh mục, ví...';
+  static String scanReceiptLabel(Locale l) =>
+      isEnglish(l) ? 'Scan Receipt' : 'Quét hóa đơn';
+
+  // Màn Ngân sách & Báo cáo
+  static String budgetsTitle(Locale l) =>
+      isEnglish(l) ? 'Budgets' : 'Ngân sách';
+  static String setupBudgetLabel(Locale l) =>
+      isEnglish(l) ? 'Set Budget' : 'Thiết lập ngân sách';
+  static String reportsTitle(Locale l) => isEnglish(l) ? 'Reports' : 'Báo cáo';
+  static String exportCsvLabel(Locale l) =>
+      isEnglish(l) ? 'Export CSV' : 'Xuất CSV';
+  static String expenseBreakdownTitle(Locale l) =>
+      isEnglish(l) ? 'Expense Breakdown' : 'Cơ cấu chi tiêu theo danh mục';
+  static String incomeBreakdownTitle(Locale l) =>
+      isEnglish(l) ? 'Income Breakdown' : 'Cơ cấu thu nhập theo danh mục';
+  static String topExpensesTitle(Locale l) => isEnglish(l)
+      ? 'Top Expenses in Period'
+      : 'Top khoản chi lớn nhất trong kỳ';
+
+  // Màn Ví & Danh mục & Lưu trữ
+  static String accountsTitle(Locale l) =>
+      isEnglish(l) ? 'Accounts & Wallets' : 'Tài khoản và Ví';
+  static String categoriesTitle(Locale l) =>
+      isEnglish(l) ? 'Income / Expense Categories' : 'Danh mục Thu / Chi';
+  static String archivedAccountsTitle(Locale l) =>
+      isEnglish(l) ? 'Archived Wallets' : 'Ví đã lưu trữ';
+  static String archivedCategoriesTitle(Locale l) =>
+      isEnglish(l) ? 'Archived Categories' : 'Danh mục đã lưu trữ';
+  static String restoreLabel(Locale l) =>
+      isEnglish(l) ? 'Restore' : 'Khôi phục';
+
+  // Sao lưu JSON Offline
+  static String jsonBackupTitle(Locale l) => isEnglish(l)
+      ? 'Offline JSON Backup & Restore'
+      : 'Sao lưu & Khôi phục JSON (Offline)';
+  static String jsonBackupSubtitle(Locale l) => isEnglish(l)
+      ? 'Export or import all 5 tables locally'
+      : 'Xuất hoặc nhập lại toàn bộ 5 bảng dữ liệu';
+  static String exportJsonLabel(Locale l) =>
+      isEnglish(l) ? 'Export JSON' : 'Xuất JSON';
+  static String restoreJsonLabel(Locale l) =>
+      isEnglish(l) ? 'Restore JSON' : 'Khôi phục JSON';
 }

@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_colors.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/providers/finance_providers.dart';
 import '../../../core/services/budget_notification_service.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -15,6 +16,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../../domain/models/domain_models.dart';
 import '../../../domain/services/finance_calculator.dart';
+import '../../cloud_sync/services/supabase_sync_service.dart';
 import '../services/receipt_ocr_service.dart';
 import 'widgets/amount_keypad.dart';
 
@@ -158,13 +160,18 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     );
     final isFormValid = validationError == null;
 
+    final locale = ref.watch(appLocaleProvider);
     final isEditing = widget.existingTransaction != null;
     final accentColor = _typeColor(context);
     final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isEditing ? 'Sửa giao dịch' : 'Thêm giao dịch'),
+        title: Text(
+          isEditing
+              ? AppStrings.editTransactionTitle(locale)
+              : AppStrings.addTransactionTitle(locale),
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.sm),
@@ -178,7 +185,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 _showOcrSourceSheet(context);
               },
               icon: const Icon(Icons.document_scanner_outlined, size: 18),
-              label: const Text('Quét hóa đơn'),
+              label: Text(AppStrings.scanReceiptLabel(locale)),
             ),
           ),
         ],
@@ -228,15 +235,20 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               setState(() => _showKeypad = !_showKeypad);
             },
             borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
-            child: Container(
+            child: AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
               padding: AppSpacing.cardPadding,
               decoration: BoxDecoration(
                 color: accentColor.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(AppSpacing.cardRadius),
                 border: Border.all(
+                  width: 1.5,
                   color: amountError != null
                       ? theme.colorScheme.error
-                      : accentColor.withValues(alpha: 0.3),
+                      : accentColor.withValues(alpha: 0.35),
                 ),
               ),
               child: Column(
@@ -298,7 +310,38 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           ],
 
           if (_showKeypad) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.sm),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [50000, 100000, 200000, 500000].map((preset) {
+                  return Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: ActionChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(
+                        '+${CurrencyFormatter.formatNumber(preset)}',
+                        style: AppTheme.tabularStyle(
+                          const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      onPressed: () {
+                        FocusScope.of(context).unfocus();
+                        final nextAmount = _evaluatedAmount + preset;
+                        setState(() {
+                          _hasInteractedWithAmount = true;
+                          _expression = nextAmount.toString();
+                        });
+                      },
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
             AmountKeypad(
               expression: _expression,
               onExpressionChanged: (newExp) {
@@ -683,15 +726,25 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     await repo.saveTransaction(tx);
     await HapticFeedback.lightImpact();
 
+    final notifService = ref.read(budgetNotificationServiceProvider);
     if (_selectedType == TransactionType.expense) {
-      await ref
-          .read(budgetNotificationServiceProvider)
-          .checkAndNotifyBudgets(
-            repository: repo,
-            month: _selectedDate.month,
-            year: _selectedDate.year,
-          );
+      await notifService.checkAndNotifyBudgets(
+        repository: repo,
+        month: _selectedDate.month,
+        year: _selectedDate.year,
+      );
     }
+    if (existing != null &&
+        existing.type == TransactionType.expense &&
+        (existing.transactionDate.month != _selectedDate.month ||
+            existing.transactionDate.year != _selectedDate.year)) {
+      await notifService.checkAndNotifyBudgets(
+        repository: repo,
+        month: existing.transactionDate.month,
+        year: existing.transactionDate.year,
+      );
+    }
+    await ref.read(cloudSyncProvider.notifier).triggerAutoSyncIfEnabled();
     if (context.mounted) {
       Navigator.of(context).pop(true);
     }
