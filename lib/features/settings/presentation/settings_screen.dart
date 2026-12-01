@@ -12,6 +12,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../../data/repositories/drift_finance_repository.dart';
 import '../../cloud_sync/services/supabase_sync_service.dart';
 import '../services/json_backup_service.dart';
+import '../services/user_profile_service.dart';
 
 class ThemeModeNotifier extends Notifier<ThemeMode> {
   @override
@@ -41,15 +42,59 @@ class SettingsScreen extends ConsumerWidget {
     final locale = ref.watch(appLocaleProvider);
     final lockState = ref.watch(appLockProvider);
     final syncState = ref.watch(cloudSyncProvider);
+    final profile = ref.watch(userProfileProvider);
 
     final isDark = themeMode == ThemeMode.dark;
     final isEn = AppStrings.isEnglish(locale);
+    final profileInitials = UserProfileState.initialsFor(
+      displayName: profile.displayName,
+      email: syncState.session?.email,
+    );
+    final profileTitle = profile.displayName.isNotEmpty
+        ? profile.displayName
+        : AppStrings.accountManagementTitle(locale);
+    final profileSubtitle = syncState.isAuthenticated
+        ? syncState.session!.email
+        : AppStrings.accountManagementSubtitleGuest(locale);
 
     return Scaffold(
       appBar: AppBar(title: Text(AppStrings.settingsTitle(locale))),
       body: ListView(
         padding: AppSpacing.screenPadding,
         children: [
+          // 0. Quản lý Tài khoản Cá nhân (Hồ sơ, Đăng nhập, Đổi mật khẩu)
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: ListTile(
+              key: const Key('open_account_profile_tile'),
+              leading: CircleAvatar(
+                backgroundColor: Color(profile.avatarColor),
+                foregroundColor: AppColors.onPrimary,
+                child: Text(
+                  profileInitials,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              title: Text(
+                profileTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                profileSubtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.push('/account-profile'),
+            ),
+          ),
+          const SizedBox(height: 12),
+
           // 1. Dark Mode
           AppCard(
             padding: EdgeInsets.zero,

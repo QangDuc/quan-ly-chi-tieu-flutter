@@ -132,4 +132,21 @@ class AppStrings {
       isEnglish(l) ? 'Export JSON' : 'Xuất JSON';
   static String restoreJsonLabel(Locale l) =>
       isEnglish(l) ? 'Restore JSON' : 'Khôi phục JSON';
+
+  // Quản lý Tài khoản Cá nhân
+  static String accountManagementTitle(Locale l) =>
+      isEnglish(l) ? 'Account Management' : 'Quản lý tài khoản';
+  static String accountManagementSubtitleGuest(Locale l) => isEnglish(l)
+      ? 'Profile, sign in & password security'
+      : 'Hồ sơ cá nhân, đăng nhập & đổi mật khẩu';
+  static String guestAccountLabel(Locale l) =>
+      isEnglish(l) ? 'Guest Account' : 'Người dùng khách';
+  static String editProfileLabel(Locale l) =>
+      isEnglish(l) ? 'Edit Profile' : 'Chỉnh sửa hồ sơ';
+  static String changePasswordLabel(Locale l) =>
+      isEnglish(l) ? 'Change Password' : 'Đổi mật khẩu';
+  static String forgotPasswordLabel(Locale l) =>
+      isEnglish(l) ? 'Forgot password?' : 'Quên mật khẩu?';
+  static String accountStatsTitle(Locale l) =>
+      isEnglish(l) ? 'Account Activity' : 'Thống kê tài khoản';
 }

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 class AppColors {
   AppColors._();
 
-  // Màu giao diện sáng (Light Mode) theo đúng ngữ cảnh đã chốt
+  // Màu giao diện sáng (Light Mode)
   static const Color backgroundLight = Color(0xFFF6F7F4);
   static const Color surfaceLight = Color(0xFFFFFFFF);
   static const Color surfaceVariantLight = Color(0xFFEDF0EA);

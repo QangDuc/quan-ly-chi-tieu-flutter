@@ -83,7 +83,7 @@ dart run build_runner build --delete-conflicting-outputs
 dart format .
 flutter analyze
 
-# 4. Chạy toàn bộ Unit Test & Widget Test (Giai đoạn 0 -> Giai đoạn 12: 46 bài test)
+# 4. Chạy toàn bộ Unit Test & Widget Test (Giai đoạn 0 -> Giai đoạn 13: 50 bài test)
 flutter test --concurrency=1
 
 # 5. Chạy ứng dụng trên thiết bị / máy ảo Android

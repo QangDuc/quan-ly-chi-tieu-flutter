@@ -9,6 +9,7 @@ import '../../features/categories/presentation/categories_screen.dart';
 import '../../features/cloud_sync/presentation/cloud_sync_screen.dart';
 import '../../features/overview/presentation/overview_screen.dart';
 import '../../features/reports/presentation/reports_screen.dart';
+import '../../features/settings/presentation/account_profile_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/transactions/presentation/transaction_form_screen.dart';
 import '../../features/transactions/presentation/transactions_screen.dart';
@@ -132,6 +133,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           context: context,
           state: state,
           child: const SettingsScreen(),
+        ),
+      ),
+      GoRoute(
+        parentNavigatorKey: rootNavigatorKey,
+        path: '/account-profile',
+        name: 'account_profile',
+        pageBuilder: (context, state) => _buildSmoothPage(
+          context: context,
+          state: state,
+          child: const AccountProfileScreen(),
         ),
       ),
       GoRoute(

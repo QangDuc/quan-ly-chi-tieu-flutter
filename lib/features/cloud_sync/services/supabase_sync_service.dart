@@ -248,6 +248,14 @@ abstract class SupabaseRemoteGateway {
 
   Future<void> signOut(String accessToken);
 
+  Future<void> updatePassword({
+    required SupabaseSession session,
+    required String currentPassword,
+    required String newPassword,
+  });
+
+  Future<String> sendPasswordResetEmail({required String email});
+
   Future<List<Map<String, dynamic>>> fetchTable({
     required SupabaseSession session,
     required String table,
@@ -410,6 +418,51 @@ class HttpSupabaseRemoteGateway implements SupabaseRemoteGateway {
   }
 
   @override
+  Future<void> updatePassword({
+    required SupabaseSession session,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    _validateConfig();
+    if (newPassword.length < 6) {
+      throw const SupabaseSyncException(
+        'Mật khẩu mới phải có ít nhất 6 ký tự.',
+      );
+    }
+    final res = await _sendRequest(
+      method: 'PUT',
+      uri: Uri.parse('$baseUrl/auth/v1/user'),
+      headers: {'Authorization': 'Bearer ${session.accessToken}'},
+      jsonBody: {'password': newPassword},
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw SupabaseSyncException(
+        _extractErrorMessage(res.body, res.statusCode),
+      );
+    }
+  }
+
+  @override
+  Future<String> sendPasswordResetEmail({required String email}) async {
+    _validateConfig();
+    final cleanEmail = email.trim();
+    if (!cleanEmail.contains('@') || !cleanEmail.contains('.')) {
+      throw const SupabaseSyncException('Email không đúng định dạng.');
+    }
+    final res = await _sendRequest(
+      method: 'POST',
+      uri: Uri.parse('$baseUrl/auth/v1/recover'),
+      jsonBody: {'email': cleanEmail},
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw SupabaseSyncException(
+        _extractErrorMessage(res.body, res.statusCode),
+      );
+    }
+    return 'Đã gửi hướng dẫn đặt lại mật khẩu tới $cleanEmail.';
+  }
+
+  @override
   Future<List<Map<String, dynamic>>> fetchTable({
     required SupabaseSession session,
     required String table,
@@ -540,6 +593,42 @@ class InMemorySupabaseRemoteGateway implements SupabaseRemoteGateway {
   @override
   Future<void> signOut(String accessToken) async {
     store._tokensToEmail.remove(accessToken);
+  }
+
+  @override
+  Future<void> updatePassword({
+    required SupabaseSession session,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (newPassword.length < 6) {
+      throw const SupabaseSyncException(
+        'Mật khẩu mới phải có ít nhất 6 ký tự.',
+      );
+    }
+    final key = session.email.trim().toLowerCase();
+    final record = store._usersByEmail[key];
+    if (record != null) {
+      if (record.password != currentPassword) {
+        throw const SupabaseSyncException('Mật khẩu hiện tại không chính xác.');
+      }
+      store._usersByEmail[key] = (userId: record.userId, password: newPassword);
+    } else {
+      // Phiên khôi phục từ app_settings.json khi app khởi động lại ở chế độ Demo
+      store._usersByEmail[key] = (
+        userId: session.userId,
+        password: newPassword,
+      );
+    }
+  }
+
+  @override
+  Future<String> sendPasswordResetEmail({required String email}) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.contains('@') || !cleanEmail.contains('.')) {
+      throw const SupabaseSyncException('Email không đúng định dạng.');
+    }
+    return 'Đã gửi email hướng dẫn đặt lại mật khẩu tới $cleanEmail (Demo).';
   }
 
   @override
@@ -985,6 +1074,44 @@ class CloudSyncNotifier extends Notifier<CloudSyncState> {
     );
     state = nextState;
     _persistCloudState(nextState);
+  }
+
+  Future<bool> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final current = state.session;
+    if (current == null) {
+      state = state.copyWith(
+        errorMessage: 'Vui lòng đăng nhập trước khi đổi mật khẩu.',
+      );
+      return false;
+    }
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      await _resolveGateway().updatePassword(
+        session: current,
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+      state = state.copyWith(isLoading: false, clearError: true);
+      return true;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, errorMessage: e.toString());
+      return false;
+    }
+  }
+
+  Future<String?> requestPasswordReset({required String email}) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final msg = await _resolveGateway().sendPasswordResetEmail(email: email);
+      state = state.copyWith(isLoading: false, clearError: true);
+      return msg;
+    } catch (e) {
+      state = state.copyWith(isLoading: false, errorMessage: e.toString());
+      return null;
+    }
   }
 
   Future<CloudSyncResult?> syncNow() async {

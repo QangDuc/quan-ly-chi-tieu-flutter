@@ -43,6 +43,9 @@ class PersistedAppSettings {
   final String supabaseAnonKey;
   final bool useDemoBackend;
   final bool autoSyncEnabled;
+  final String profileDisplayName;
+  final String profileBio;
+  final int profileAvatarColor;
   final PersistedSupabaseSession? session;
 
   const PersistedAppSettings({
@@ -53,6 +56,9 @@ class PersistedAppSettings {
     this.supabaseAnonKey = '',
     this.useDemoBackend = true,
     this.autoSyncEnabled = true,
+    this.profileDisplayName = '',
+    this.profileBio = '',
+    this.profileAvatarColor = 0xFF0F7B5F,
     this.session,
   });
 
@@ -64,6 +70,9 @@ class PersistedAppSettings {
     String? supabaseAnonKey,
     bool? useDemoBackend,
     bool? autoSyncEnabled,
+    String? profileDisplayName,
+    String? profileBio,
+    int? profileAvatarColor,
     PersistedSupabaseSession? session,
     bool clearSession = false,
   }) {
@@ -75,6 +84,9 @@ class PersistedAppSettings {
       supabaseAnonKey: supabaseAnonKey ?? this.supabaseAnonKey,
       useDemoBackend: useDemoBackend ?? this.useDemoBackend,
       autoSyncEnabled: autoSyncEnabled ?? this.autoSyncEnabled,
+      profileDisplayName: profileDisplayName ?? this.profileDisplayName,
+      profileBio: profileBio ?? this.profileBio,
+      profileAvatarColor: profileAvatarColor ?? this.profileAvatarColor,
       session: clearSession ? null : (session ?? this.session),
     );
   }
@@ -87,6 +99,9 @@ class PersistedAppSettings {
     'supabase_anon_key': supabaseAnonKey,
     'use_demo_backend': useDemoBackend,
     'auto_sync_enabled': autoSyncEnabled,
+    'profile_display_name': profileDisplayName,
+    'profile_bio': profileBio,
+    'profile_avatar_color': profileAvatarColor,
     'session': session?.toJson(),
   };
 
@@ -107,6 +122,10 @@ class PersistedAppSettings {
       supabaseAnonKey: json['supabase_anon_key'] as String? ?? '',
       useDemoBackend: json['use_demo_backend'] as bool? ?? true,
       autoSyncEnabled: json['auto_sync_enabled'] as bool? ?? true,
+      profileDisplayName: json['profile_display_name'] as String? ?? '',
+      profileBio: json['profile_bio'] as String? ?? '',
+      profileAvatarColor:
+          (json['profile_avatar_color'] as num?)?.toInt() ?? 0xFF0F7B5F,
       session: parsedSession,
     );
   }
