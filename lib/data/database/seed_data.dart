@@ -25,26 +25,420 @@ class SeedData {
   static const String catInvestmentId = 'cat-inc-investment';
   static const String catOtherIncomeId = 'cat-inc-other';
 
-  /// Khởi tạo danh mục mặc định và dữ liệu mẫu chuẩn cho kiểm thử nghiệp vụ
-  static Future<void> seedAll(AppDatabase db, {DateTime? referenceDate}) async {
+  /// Khởi tạo danh mục mặc định và dữ liệu mẫu chuẩn cho kiểm thử nghiệp vụ.
+  /// Khi `includeHistoricalMonths = true` (ứng dụng chạy thực tế), hệ thống tự động
+  /// bổ sung thêm 6 tháng lịch sử liền trước (ví dụ Tháng 6 -> Tháng 11 cùng Tháng 12 hiện tại)
+  /// để biểu đồ 6 tháng, so sánh tháng trước và báo cáo năm đầy đủ, đồng thời vẫn bảo toàn
+  /// đúng số dư 3 ví chuẩn (1.200.000 + 15.450.000 + 8.200.000 = 24.850.000 ₫).
+  static Future<void> seedAll(
+    AppDatabase db, {
+    DateTime? referenceDate,
+    bool includeHistoricalMonths = false,
+  }) async {
     final now = referenceDate ?? DateTime.now();
     final currentMonth = now.month;
     final currentYear = now.year;
-    final baseCreated = DateTime(currentYear, currentMonth, 1, 8, 0);
+    final baseCreated = includeHistoricalMonths
+        ? DateTime(currentYear, currentMonth - 6, 1, 8, 0)
+        : DateTime(currentYear, currentMonth, 1, 8, 0);
+
+    int clampCurrentDay(int preferredDay) {
+      if (!includeHistoricalMonths) return preferredDay;
+      final maxDay = now.day.clamp(1, 28);
+      return preferredDay <= maxDay ? preferredDay : maxDay;
+    }
 
     await db.transaction(() async {
-      // 1. Seed 3 Ví mẫu
-      // Số dư sau giao dịch trong tháng:
-      // - Tiền mặt: 5.373.000 - (2.568.000 + 1.605.000) = 1.200.000
-      // - Ngân hàng: 4.413.000 + 12.000.000 - 963.000 = 15.450.000
-      // - Ví điện tử: 3.484.000 + 6.000.000 - 1.284.000 = 8.200.000
-      // Tổng số dư = 1.200.000 + 15.450.000 + 8.200.000 = 24.850.000
+      // Tạo trước danh sách giao dịch mẫu để tính ngược initialBalance chính xác
+      final sampleTransactions = <TransactionsCompanion>[];
+      final sampleBudgets = <BudgetsCompanion>[];
+      final netByAccount = <String, int>{
+        accountCashId: 0,
+        accountBankId: 0,
+        accountEwalletId: 0,
+      };
+
+      void addTx({
+        required String id,
+        required String type,
+        required int amount,
+        required String accountId,
+        String? toAccountId,
+        String? categoryId,
+        required DateTime date,
+        required String note,
+        required DateTime createdAt,
+      }) {
+        sampleTransactions.add(
+          TransactionsCompanion.insert(
+            id: id,
+            type: type,
+            amount: amount,
+            accountId: accountId,
+            toAccountId: Value(toAccountId),
+            categoryId: Value(categoryId),
+            transactionDate: date,
+            note: Value(note),
+            createdAt: createdAt,
+            updatedAt: createdAt,
+          ),
+        );
+        if (type == 'income') {
+          netByAccount[accountId] = (netByAccount[accountId] ?? 0) + amount;
+        } else if (type == 'expense') {
+          netByAccount[accountId] = (netByAccount[accountId] ?? 0) - amount;
+        } else if (type == 'transfer') {
+          netByAccount[accountId] = (netByAccount[accountId] ?? 0) - amount;
+          if (toAccountId != null) {
+            netByAccount[toAccountId] =
+                (netByAccount[toAccountId] ?? 0) + amount;
+          }
+        }
+      }
+
+      if (includeHistoricalMonths) {
+        // 6 tháng lịch sử liền trước (ví dụ Tháng 6 -> Tháng 11/2026 khi hiện tại là Tháng 12/2026)
+        final historicalProfiles = [
+          (
+            monthsAgo: 6,
+            salary: 12000000,
+            bonus: 2200000,
+            food: 2550000,
+            transport: 1350000,
+            bills: 4950000,
+            extraExp: 2400000,
+            extraCat: catEducationId,
+            extraNote: 'Học phí khóa kỹ năng & sách',
+            shopping: 1200000,
+            ent: 950000,
+            transferToCash: 4000000,
+          ),
+          (
+            monthsAgo: 5,
+            salary: 12500000,
+            bonus: 2800000,
+            food: 2800000,
+            transport: 1450000,
+            bills: 5100000,
+            extraExp: 2950000,
+            extraCat: catHealthId,
+            extraNote: 'Khám sức khỏe định kỳ & thuốc',
+            shopping: 1450000,
+            ent: 1150000,
+            transferToCash: 4300000,
+          ),
+          (
+            monthsAgo: 4,
+            salary: 12500000,
+            bonus: 3000000,
+            food: 2650000,
+            transport: 1300000,
+            bills: 5050000,
+            extraExp: 2850000,
+            extraCat: catEducationId,
+            extraNote: 'Đăng ký khóa học ngoại ngữ',
+            shopping: 1550000,
+            ent: 1250000,
+            transferToCash: 4050000,
+          ),
+          (
+            monthsAgo: 3,
+            salary: 13000000,
+            bonus: 2500000,
+            food: 2900000,
+            transport: 1500000,
+            bills: 5250000,
+            extraExp: 3100000,
+            extraCat: catHealthId,
+            extraNote: 'Bảo hiểm & chăm sóc sức khỏe',
+            shopping: 1350000,
+            ent: 1050000,
+            transferToCash: 4450000,
+          ),
+          (
+            monthsAgo: 2,
+            salary: 13000000,
+            bonus: 3400000,
+            food: 3050000,
+            transport: 1550000,
+            bills: 5300000,
+            extraExp: 2700000,
+            extraCat: catEducationId,
+            extraNote: 'Tài liệu chuyên ngành & chứng chỉ',
+            shopping: 1850000,
+            ent: 1350000,
+            transferToCash: 4650000,
+          ),
+          (
+            monthsAgo: 1,
+            salary: 13200000,
+            bonus: 3100000,
+            food: 2750000,
+            transport: 1450000,
+            bills: 5150000,
+            extraExp: 3250000,
+            extraCat: catHealthId,
+            extraNote: 'Gói tập thể thao & khám định kỳ',
+            shopping: 1650000,
+            ent: 1200000,
+            transferToCash: 4250000,
+          ),
+        ];
+
+        for (final p in historicalProfiles) {
+          final targetDate = DateTime(currentYear, currentMonth - p.monthsAgo);
+          final y = targetDate.year;
+          final m = targetDate.month;
+          final keyPrefix = '${y}_${m.toString().padLeft(2, '0')}';
+
+          addTx(
+            id: 'tx-hist-$keyPrefix-inc-sal',
+            type: 'income',
+            amount: p.salary,
+            accountId: accountBankId,
+            categoryId: catSalaryId,
+            date: DateTime(y, m, 5, 9, 0),
+            note: 'Lương tháng $m/$y',
+            createdAt: DateTime(y, m, 5, 9, 0),
+          );
+          addTx(
+            id: 'tx-hist-$keyPrefix-inc-bon',
+            type: 'income',
+            amount: p.bonus,
+            accountId: accountEwalletId,
+            categoryId: p.monthsAgo.isEven ? catBonusId : catInvestmentId,
+            date: DateTime(y, m, 12, 10, 30),
+            note: p.monthsAgo.isEven
+                ? 'Thưởng hiệu suất tháng $m'
+                : 'Lãi tiết kiệm & đầu tư tháng $m',
+            createdAt: DateTime(y, m, 12, 10, 30),
+          );
+          addTx(
+            id: 'tx-hist-$keyPrefix-trf-cash',
+            type: 'transfer',
+            amount: p.transferToCash,
+            accountId: accountBankId,
+            toAccountId: accountCashId,
+            date: DateTime(y, m, 6, 11, 0),
+            note: 'Rút tiền mặt chi tiêu tháng $m',
+            createdAt: DateTime(y, m, 6, 11, 0),
+          );
+          addTx(
+            id: 'tx-hist-$keyPrefix-exp-food',
+            type: 'expense',
+            amount: p.food,
+            accountId: accountCashId,
+            categoryId: catFoodId,
+            date: DateTime(y, m, 14, 12, 30),
+            note: 'Ăn uống & đi chợ tháng $m',
+            createdAt: DateTime(y, m, 14, 12, 30),
+          );
+          addTx(
+            id: 'tx-hist-$keyPrefix-exp-trp',
+            type: 'expense',
+            amount: p.transport,
+            accountId: accountCashId,
+            categoryId: catTransportId,
+            date: DateTime(y, m, 17, 8, 20),
+            note: 'Xăng xe, gửi xe & đi lại tháng $m',
+            createdAt: DateTime(y, m, 17, 8, 20),
+          );
+          addTx(
+            id: 'tx-hist-$keyPrefix-exp-bill',
+            type: 'expense',
+            amount: p.bills,
+            accountId: accountBankId,
+            categoryId: catBillsId,
+            date: DateTime(y, m, 18, 16, 0),
+            note: 'Tiền nhà, điện nước & internet tháng $m',
+            createdAt: DateTime(y, m, 18, 16, 0),
+          );
+          addTx(
+            id: 'tx-hist-$keyPrefix-exp-ext',
+            type: 'expense',
+            amount: p.extraExp,
+            accountId: accountBankId,
+            categoryId: p.extraCat,
+            date: DateTime(y, m, 20, 15, 0),
+            note: p.extraNote,
+            createdAt: DateTime(y, m, 20, 15, 0),
+          );
+          addTx(
+            id: 'tx-hist-$keyPrefix-exp-shop',
+            type: 'expense',
+            amount: p.shopping,
+            accountId: accountEwalletId,
+            categoryId: catShoppingId,
+            date: DateTime(y, m, 22, 19, 15),
+            note: 'Mua sắm đồ dùng cá nhân tháng $m',
+            createdAt: DateTime(y, m, 22, 19, 15),
+          );
+          addTx(
+            id: 'tx-hist-$keyPrefix-exp-ent',
+            type: 'expense',
+            amount: p.ent,
+            accountId: accountEwalletId,
+            categoryId: catEntertainmentId,
+            date: DateTime(y, m, 25, 20, 0),
+            note: 'Xem phim, cà phê & giải trí tháng $m',
+            createdAt: DateTime(y, m, 25, 20, 0),
+          );
+
+          final budCreated = DateTime(y, m, 1, 8, 0);
+          sampleBudgets.addAll([
+            BudgetsCompanion.insert(
+              id: 'bud-$keyPrefix-food',
+              categoryId: catFoodId,
+              amountLimit: 3000000,
+              month: m,
+              year: y,
+              createdAt: budCreated,
+              updatedAt: budCreated,
+            ),
+            BudgetsCompanion.insert(
+              id: 'bud-$keyPrefix-transport',
+              categoryId: catTransportId,
+              amountLimit: 1800000,
+              month: m,
+              year: y,
+              createdAt: budCreated,
+              updatedAt: budCreated,
+            ),
+            BudgetsCompanion.insert(
+              id: 'bud-$keyPrefix-entertainment',
+              categoryId: catEntertainmentId,
+              amountLimit: 1200000,
+              month: m,
+              year: y,
+              createdAt: budCreated,
+              updatedAt: budCreated,
+            ),
+            BudgetsCompanion.insert(
+              id: 'bud-$keyPrefix-bills',
+              categoryId: catBillsId,
+              amountLimit: 5500000,
+              month: m,
+              year: y,
+              createdAt: budCreated,
+              updatedAt: budCreated,
+            ),
+          ]);
+        }
+      }
+
+      // Giao dịch mẫu trong tháng hiện tại (bộ số chuẩn)
+      // Tổng thu = 12.000.000 + 6.000.000 = 18.000.000
+      // Tổng chi = 2.568.000 + 1.605.000 + 1.284.000 + 963.000 = 6.420.000
+      addTx(
+        id: 'tx-inc-001',
+        type: 'income',
+        amount: 12000000,
+        accountId: accountBankId,
+        categoryId: catSalaryId,
+        date: DateTime(
+          currentYear,
+          currentMonth,
+          includeHistoricalMonths ? clampCurrentDay(1) : 5,
+          9,
+          0,
+        ),
+        note: 'Lương tháng',
+        createdAt: DateTime(currentYear, currentMonth, 1, 9, 0),
+      );
+      addTx(
+        id: 'tx-inc-002',
+        type: 'income',
+        amount: 6000000,
+        accountId: accountEwalletId,
+        categoryId: catBonusId,
+        date: DateTime(
+          currentYear,
+          currentMonth,
+          includeHistoricalMonths ? clampCurrentDay(2) : 10,
+          10,
+          0,
+        ),
+        note: 'Thưởng dự án',
+        createdAt: DateTime(currentYear, currentMonth, 1, 10, 0),
+      );
+      addTx(
+        id: 'tx-exp-001',
+        type: 'expense',
+        amount: 2568000,
+        accountId: accountCashId,
+        categoryId: catFoodId,
+        date: DateTime(
+          currentYear,
+          currentMonth,
+          includeHistoricalMonths ? clampCurrentDay(2) : 12,
+          12,
+          30,
+        ),
+        note: 'Ăn uống trong tháng',
+        createdAt: DateTime(currentYear, currentMonth, 1, 11, 0),
+      );
+      addTx(
+        id: 'tx-exp-002',
+        type: 'expense',
+        amount: 1605000,
+        accountId: accountCashId,
+        categoryId: catTransportId,
+        date: DateTime(
+          currentYear,
+          currentMonth,
+          includeHistoricalMonths ? clampCurrentDay(3) : 13,
+          8,
+          15,
+        ),
+        note: 'Xăng xe và đi lại',
+        createdAt: DateTime(currentYear, currentMonth, 1, 12, 0),
+      );
+      addTx(
+        id: 'tx-exp-003',
+        type: 'expense',
+        amount: 1284000,
+        accountId: accountEwalletId,
+        categoryId: catEntertainmentId,
+        date: DateTime(
+          currentYear,
+          currentMonth,
+          includeHistoricalMonths ? clampCurrentDay(3) : 14,
+          20,
+          0,
+        ),
+        note: 'Xem phim, giải trí cuối tuần',
+        createdAt: DateTime(currentYear, currentMonth, 1, 13, 0),
+      );
+      addTx(
+        id: 'tx-exp-004',
+        type: 'expense',
+        amount: 963000,
+        accountId: accountBankId,
+        categoryId: catBillsId,
+        date: DateTime(
+          currentYear,
+          currentMonth,
+          includeHistoricalMonths ? clampCurrentDay(4) : 15,
+          16,
+          0,
+        ),
+        note: 'Hóa đơn điện nước, internet',
+        createdAt: DateTime(currentYear, currentMonth, 1, 14, 0),
+      );
+
+      // 1. Seed 3 Ví mẫu sao cho số dư cuối cùng luôn chính xác:
+      // - Tiền mặt: 1.200.000, Ngân hàng: 15.450.000, Ví điện tử: 8.200.000
+      // Tổng số dư = 24.850.000 ₫
+      final cashInitial = 1200000 - (netByAccount[accountCashId] ?? 0);
+      final bankInitial = 15450000 - (netByAccount[accountBankId] ?? 0);
+      final ewalletInitial = 8200000 - (netByAccount[accountEwalletId] ?? 0);
+
       final sampleAccounts = [
         AccountsCompanion.insert(
           id: accountCashId,
           name: 'Tiền mặt',
           type: 'cash',
-          initialBalance: const Value(5373000),
+          initialBalance: Value(cashInitial),
           colorValue: 0xFF0F7B5F,
           iconCode: 0xe041, // Icons.account_balance_wallet
           createdAt: baseCreated,
@@ -54,7 +448,7 @@ class SeedData {
           id: accountBankId,
           name: 'Ngân hàng',
           type: 'bank',
-          initialBalance: const Value(4413000),
+          initialBalance: Value(bankInitial),
           colorValue: 0xFF1D4ED8,
           iconCode: 0xe040, // Icons.account_balance
           createdAt: baseCreated.add(const Duration(minutes: 1)),
@@ -64,7 +458,7 @@ class SeedData {
           id: accountEwalletId,
           name: 'Ví điện tử',
           type: 'ewallet',
-          initialBalance: const Value(3484000),
+          initialBalance: Value(ewalletInitial),
           colorValue: 0xFFA16207,
           iconCode: 0xe4a1, // Icons.phone_android
           createdAt: baseCreated.add(const Duration(minutes: 2)),
@@ -196,94 +590,24 @@ class SeedData {
         await db.categoriesDao.upsertCategory(cat);
       }
 
-      // 3. Seed Giao dịch mẫu trong tháng
-      // Tổng thu = 12.000.000 + 6.000.000 = 18.000.000
-      // Tổng chi = 2.568.000 + 1.605.000 + 1.284.000 + 963.000 = 6.420.000
-      final sampleTransactions = [
-        TransactionsCompanion.insert(
-          id: 'tx-inc-001',
-          type: 'income',
-          amount: 12000000,
-          accountId: accountBankId,
-          categoryId: const Value(catSalaryId),
-          transactionDate: DateTime(currentYear, currentMonth, 5, 9, 0),
-          note: const Value('Lương tháng'),
-          createdAt: baseCreated.add(const Duration(hours: 1)),
-          updatedAt: baseCreated.add(const Duration(hours: 1)),
-        ),
-        TransactionsCompanion.insert(
-          id: 'tx-inc-002',
-          type: 'income',
-          amount: 6000000,
-          accountId: accountEwalletId,
-          categoryId: const Value(catBonusId),
-          transactionDate: DateTime(currentYear, currentMonth, 10, 10, 0),
-          note: const Value('Thưởng dự án'),
-          createdAt: baseCreated.add(const Duration(hours: 2)),
-          updatedAt: baseCreated.add(const Duration(hours: 2)),
-        ),
-        TransactionsCompanion.insert(
-          id: 'tx-exp-001',
-          type: 'expense',
-          amount: 2568000,
-          accountId: accountCashId,
-          categoryId: const Value(catFoodId),
-          transactionDate: DateTime(currentYear, currentMonth, 12, 12, 30),
-          note: const Value('Ăn uống trong tháng'),
-          createdAt: baseCreated.add(const Duration(hours: 3)),
-          updatedAt: baseCreated.add(const Duration(hours: 3)),
-        ),
-        TransactionsCompanion.insert(
-          id: 'tx-exp-002',
-          type: 'expense',
-          amount: 1605000,
-          accountId: accountCashId,
-          categoryId: const Value(catTransportId),
-          transactionDate: DateTime(currentYear, currentMonth, 13, 8, 15),
-          note: const Value('Xăng xe và đi lại'),
-          createdAt: baseCreated.add(const Duration(hours: 4)),
-          updatedAt: baseCreated.add(const Duration(hours: 4)),
-        ),
-        TransactionsCompanion.insert(
-          id: 'tx-exp-003',
-          type: 'expense',
-          amount: 1284000,
-          accountId: accountEwalletId,
-          categoryId: const Value(catEntertainmentId),
-          transactionDate: DateTime(currentYear, currentMonth, 14, 20, 0),
-          note: const Value('Xem phim, giải trí cuối tuần'),
-          createdAt: baseCreated.add(const Duration(hours: 5)),
-          updatedAt: baseCreated.add(const Duration(hours: 5)),
-        ),
-        TransactionsCompanion.insert(
-          id: 'tx-exp-004',
-          type: 'expense',
-          amount: 963000,
-          accountId: accountBankId,
-          categoryId: const Value(catBillsId),
-          transactionDate: DateTime(currentYear, currentMonth, 15, 16, 0),
-          note: const Value('Hóa đơn điện nước, internet'),
-          createdAt: baseCreated.add(const Duration(hours: 6)),
-          updatedAt: baseCreated.add(const Duration(hours: 6)),
-        ),
-      ];
-
+      // 3. Lưu toàn bộ giao dịch mẫu (Lịch sử 6 tháng + Tháng hiện tại)
       for (final tx in sampleTransactions) {
         await db.transactionsDao.upsertTransaction(tx);
       }
 
-      // 4. Seed Ngân sách mẫu trong tháng:
+      // 4. Seed Ngân sách mẫu trong tháng hiện tại:
       // Ăn uống: 3.000.000, Di chuyển: 2.000.000, Giải trí: 1.000.000, Hóa đơn: 2.000.000
       // Tổng ngân sách = 8.000.000, đã chi = 6.420.000 -> còn lại = 1.580.000
-      final sampleBudgets = [
+      final currentBudCreated = DateTime(currentYear, currentMonth, 1, 8, 0);
+      sampleBudgets.addAll([
         BudgetsCompanion.insert(
           id: 'bud-food-001',
           categoryId: catFoodId,
           amountLimit: 3000000,
           month: currentMonth,
           year: currentYear,
-          createdAt: baseCreated,
-          updatedAt: baseCreated,
+          createdAt: currentBudCreated,
+          updatedAt: currentBudCreated,
         ),
         BudgetsCompanion.insert(
           id: 'bud-transport-002',
@@ -291,8 +615,8 @@ class SeedData {
           amountLimit: 2000000,
           month: currentMonth,
           year: currentYear,
-          createdAt: baseCreated.add(const Duration(minutes: 1)),
-          updatedAt: baseCreated.add(const Duration(minutes: 1)),
+          createdAt: currentBudCreated.add(const Duration(minutes: 1)),
+          updatedAt: currentBudCreated.add(const Duration(minutes: 1)),
         ),
         BudgetsCompanion.insert(
           id: 'bud-entertainment-003',
@@ -300,8 +624,8 @@ class SeedData {
           amountLimit: 1000000,
           month: currentMonth,
           year: currentYear,
-          createdAt: baseCreated.add(const Duration(minutes: 2)),
-          updatedAt: baseCreated.add(const Duration(minutes: 2)),
+          createdAt: currentBudCreated.add(const Duration(minutes: 2)),
+          updatedAt: currentBudCreated.add(const Duration(minutes: 2)),
         ),
         BudgetsCompanion.insert(
           id: 'bud-bills-004',
@@ -309,10 +633,10 @@ class SeedData {
           amountLimit: 2000000,
           month: currentMonth,
           year: currentYear,
-          createdAt: baseCreated.add(const Duration(minutes: 3)),
-          updatedAt: baseCreated.add(const Duration(minutes: 3)),
+          createdAt: currentBudCreated.add(const Duration(minutes: 3)),
+          updatedAt: currentBudCreated.add(const Duration(minutes: 3)),
         ),
-      ];
+      ]);
 
       for (final budget in sampleBudgets) {
         await db.budgetsDao.upsertBudget(budget);

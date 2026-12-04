@@ -5,6 +5,9 @@ import 'package:expense_manager/core/constants/app_colors.dart';
 import 'package:expense_manager/core/services/app_settings_storage_service.dart';
 import 'package:expense_manager/core/theme/app_theme.dart';
 import 'package:expense_manager/data/database/app_database.dart';
+import 'package:expense_manager/data/database/seed_data.dart';
+import 'package:expense_manager/data/repositories/drift_finance_repository.dart';
+import 'package:expense_manager/domain/services/finance_calculator.dart';
 import 'package:expense_manager/features/cloud_sync/services/supabase_sync_service.dart';
 import 'package:expense_manager/features/settings/presentation/account_profile_screen.dart';
 import 'package:expense_manager/main.dart';
@@ -274,6 +277,246 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(seconds: 1));
         await db.close();
+      },
+    );
+
+    test('5. Seed dữ liệu lịch sử 7 tháng (Tháng 6 -> Tháng 12/2026) giữ nguyên số dư ví chuẩn và phủ đủ biểu đồ 6 tháng', () async {
+      final refDate = DateTime(2026, 12, 4, 9, 30);
+      final db = AppDatabase(
+        executor: NativeDatabase.memory(),
+        seedOnCreate: true,
+        seedReferenceDate: refDate,
+        seedHistoricalMonths: true,
+      );
+      try {
+        final repo = DriftFinanceRepository(db);
+        final accounts = await repo.getActiveAccounts();
+        final transactions = await repo.getActiveTransactions();
+
+        // Tất cả 3 ví có initialBalance > 0 và số dư hiện tại đúng chuẩn
+        expect(accounts.length, 3);
+        for (final acc in accounts) {
+          expect(acc.initialBalance, greaterThan(0));
+        }
+
+        final byId = {for (final a in accounts) a.id: a};
+        expect(
+          FinanceCalculator.calculateAccountBalance(
+            account: byId[SeedData.accountCashId]!,
+            transactions: transactions,
+          ),
+          1200000,
+        );
+        expect(
+          FinanceCalculator.calculateAccountBalance(
+            account: byId[SeedData.accountBankId]!,
+            transactions: transactions,
+          ),
+          15450000,
+        );
+        expect(
+          FinanceCalculator.calculateAccountBalance(
+            account: byId[SeedData.accountEwalletId]!,
+            transactions: transactions,
+          ),
+          8200000,
+        );
+        expect(
+          FinanceCalculator.calculateTotalBalance(
+            accounts: accounts,
+            transactions: transactions,
+          ),
+          24850000,
+        );
+
+        // Đủ giao dịch Thu/Chi & 4 ngân sách cho từng tháng từ T6 -> T12/2026
+        for (var month = 6; month <= 12; month++) {
+          final inc = FinanceCalculator.calculateMonthlyIncome(
+            transactions: transactions,
+            month: month,
+            year: 2026,
+          );
+          final exp = FinanceCalculator.calculateMonthlyExpense(
+            transactions: transactions,
+            month: month,
+            year: 2026,
+          );
+          final budgets = await repo.getBudgetsByMonth(month, 2026);
+          expect(inc, greaterThan(0));
+          expect(exp, greaterThan(0));
+          expect(budgets.length, 4);
+        }
+
+        // Tháng hiện tại (12/2026) khớp chính xác số liệu gốc và không có ngày tương lai
+        expect(
+          FinanceCalculator.calculateMonthlyIncome(
+            transactions: transactions,
+            month: 12,
+            year: 2026,
+          ),
+          18000000,
+        );
+        expect(
+          FinanceCalculator.calculateMonthlyExpense(
+            transactions: transactions,
+            month: 12,
+            year: 2026,
+          ),
+          6420000,
+        );
+        final decTransactions = transactions.where(
+          (t) =>
+              t.transactionDate.year == 2026 && t.transactionDate.month == 12,
+        );
+        for (final tx in decTransactions) {
+          expect(tx.transactionDate.day, lessThanOrEqualTo(refDate.day));
+        }
+
+        // Biểu đồ xu hướng 6 tháng gần nhất (T7 -> T12/2026) đều có Thu & Chi > 0
+        final trend = FinanceCalculator.calculateLast6MonthsTrend(
+          transactions: transactions,
+          currentMonth: 12,
+          currentYear: 2026,
+        );
+        expect(trend.length, 6);
+        for (final item in trend) {
+          expect(item.income, greaterThan(0));
+          expect(item.expense, greaterThan(0));
+        }
+
+        // So sánh với tháng liền trước (T12 vs T11/2026) có dữ liệu hợp lệ
+        final mom = FinanceCalculator.calculateMonthOverMonthComparison(
+          transactions: transactions,
+          month: 12,
+          year: 2026,
+        );
+        expect(mom.currentExpense, 6420000);
+        expect(mom.previousExpense, greaterThan(0));
+        expect(mom.diffPercentage, isNotNull);
+      } finally {
+        await db.close();
+      }
+    });
+
+    test(
+      '5. Seed dữ liệu lịch sử 7 tháng (Tháng 6 -> Tháng 12/2026) giữ nguyên số dư ví chuẩn và phủ đủ biểu đồ 6 tháng',
+      () async {
+        final refDate = DateTime(2026, 12, 4, 9, 30);
+        final db = AppDatabase(
+          executor: NativeDatabase.memory(),
+          seedOnCreate: true,
+          seedReferenceDate: refDate,
+          seedHistoricalMonths: true,
+        );
+        try {
+          final repo = DriftFinanceRepository(db);
+          final accounts = await repo.getActiveAccounts();
+          final transactions = await repo.getActiveTransactions();
+
+          // Tất cả 3 ví có initialBalance > 0 và số dư hiện tại đúng chuẩn
+          expect(accounts.length, 3);
+          for (final acc in accounts) {
+            expect(acc.initialBalance, greaterThan(0));
+          }
+
+          final byId = {for (final a in accounts) a.id: a};
+          expect(
+            FinanceCalculator.calculateAccountBalance(
+              account: byId[SeedData.accountCashId]!,
+              transactions: transactions,
+            ),
+            1200000,
+          );
+          expect(
+            FinanceCalculator.calculateAccountBalance(
+              account: byId[SeedData.accountBankId]!,
+              transactions: transactions,
+            ),
+            15450000,
+          );
+          expect(
+            FinanceCalculator.calculateAccountBalance(
+              account: byId[SeedData.accountEwalletId]!,
+              transactions: transactions,
+            ),
+            8200000,
+          );
+          expect(
+            FinanceCalculator.calculateTotalBalance(
+              accounts: accounts,
+              transactions: transactions,
+            ),
+            24850000,
+          );
+
+          // Đủ giao dịch Thu/Chi & 4 ngân sách cho từng tháng từ T6 -> T12/2026
+          for (var month = 6; month <= 12; month++) {
+            final inc = FinanceCalculator.calculateMonthlyIncome(
+              transactions: transactions,
+              month: month,
+              year: 2026,
+            );
+            final exp = FinanceCalculator.calculateMonthlyExpense(
+              transactions: transactions,
+              month: month,
+              year: 2026,
+            );
+            final budgets = await repo.getBudgetsByMonth(month, 2026);
+            expect(inc, greaterThan(0));
+            expect(exp, greaterThan(0));
+            expect(budgets.length, 4);
+          }
+
+          // Tháng hiện tại (12/2026) khớp chính xác số liệu gốc và không có ngày tương lai
+          expect(
+            FinanceCalculator.calculateMonthlyIncome(
+              transactions: transactions,
+              month: 12,
+              year: 2026,
+            ),
+            18000000,
+          );
+          expect(
+            FinanceCalculator.calculateMonthlyExpense(
+              transactions: transactions,
+              month: 12,
+              year: 2026,
+            ),
+            6420000,
+          );
+          final decTransactions = transactions.where(
+            (t) =>
+                t.transactionDate.year == 2026 &&
+                t.transactionDate.month == 12,
+          );
+          for (final tx in decTransactions) {
+            expect(tx.transactionDate.day, lessThanOrEqualTo(refDate.day));
+          }
+
+          // Biểu đồ xu hướng 6 tháng gần nhất (T7 -> T12/2026) đều có Thu & Chi > 0
+          final trend = FinanceCalculator.calculateLast6MonthsTrend(
+            transactions: transactions,
+            currentMonth: 12,
+            currentYear: 2026,
+          );
+          expect(trend.length, 6);
+          for (final item in trend) {
+            expect(item.income, greaterThan(0));
+            expect(item.expense, greaterThan(0));
+          }
+
+          // So sánh với tháng liền trước (T12 vs T11/2026) có dữ liệu hợp lệ
+          final mom = FinanceCalculator.calculateMonthOverMonthComparison(
+            transactions: transactions,
+            month: 12,
+            year: 2026,
+          );
+          expect(mom.currentExpense, 6420000);
+          expect(mom.previousExpense, greaterThan(0));
+          expect(mom.diffPercentage, isNotNull);
+        } finally {
+          await db.close();
+        }
       },
     );
   });

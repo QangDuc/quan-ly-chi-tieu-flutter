@@ -25,12 +25,15 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   final bool seedOnCreate;
   final DateTime? seedReferenceDate;
+  final bool seedHistoricalMonths;
 
   AppDatabase({
     QueryExecutor? executor,
     this.seedOnCreate = true,
     this.seedReferenceDate,
-  }) : super(executor ?? _openConnection()) {
+    bool? seedHistoricalMonths,
+  }) : seedHistoricalMonths = seedHistoricalMonths ?? (executor == null),
+       super(executor ?? _openConnection()) {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   }
 
@@ -43,7 +46,11 @@ class AppDatabase extends _$AppDatabase {
       await m.createAll();
       await _createIndexes();
       if (seedOnCreate) {
-        await SeedData.seedAll(this, referenceDate: seedReferenceDate);
+        await SeedData.seedAll(
+          this,
+          referenceDate: seedReferenceDate,
+          includeHistoricalMonths: seedHistoricalMonths,
+        );
       }
     },
     onUpgrade: (Migrator m, int from, int to) async {
