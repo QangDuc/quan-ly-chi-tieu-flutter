@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/config/supabase_config.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/theme/app_spacing.dart';
@@ -58,7 +59,17 @@ class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
                         'Mô phỏng Supabase Auth + PostgreSQL khi chưa gắn Project thật',
                       ),
                       value: useDemo,
-                      onChanged: (val) => setDialogState(() => useDemo = val),
+                      onChanged: (val) => setDialogState(() {
+                        useDemo = val;
+                        if (!useDemo) {
+                          if (urlController.text.trim().isEmpty) {
+                            urlController.text = SupabaseConfig.defaultUrl;
+                          }
+                          if (keyController.text.trim().isEmpty) {
+                            keyController.text = SupabaseConfig.defaultAnonKey;
+                          }
+                        }
+                      }),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     TextField(

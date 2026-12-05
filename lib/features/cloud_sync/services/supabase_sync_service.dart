@@ -265,7 +265,7 @@ abstract class SupabaseRemoteGateway {
     required SupabaseSession session,
     required String table,
     required List<Map<String, dynamic>> rows,
-    String onConflict = 'id',
+    String onConflict = 'user_id,id',
   });
 }
 
@@ -495,7 +495,7 @@ class HttpSupabaseRemoteGateway implements SupabaseRemoteGateway {
     required SupabaseSession session,
     required String table,
     required List<Map<String, dynamic>> rows,
-    String onConflict = 'id',
+    String onConflict = 'user_id,id',
   }) async {
     if (rows.isEmpty) return;
     _validateConfig();
@@ -647,7 +647,7 @@ class InMemorySupabaseRemoteGateway implements SupabaseRemoteGateway {
     required SupabaseSession session,
     required String table,
     required List<Map<String, dynamic>> rows,
-    String onConflict = 'id',
+    String onConflict = 'user_id,id',
   }) async {
     final userTable = store.tableForUser(session.userId, table);
     for (final row in rows) {
@@ -693,7 +693,7 @@ class SupabaseSyncService {
     required T Function(Map<String, dynamic> json) fromJson,
     required Map<String, dynamic> Function(T item, String userId) toJson,
     required Future<void> Function(T item) saveToLocal,
-    String onConflict = 'id',
+    String onConflict = 'user_id,id',
   }) async {
     final localMap = <String, T>{
       for (final item in localItems) keyOf(item): item,
@@ -820,6 +820,7 @@ class SupabaseSyncService {
       fromJson: SupabaseRecordMapper.budgetFromJson,
       toJson: SupabaseRecordMapper.budgetToJson,
       saveToLocal: repository.upsertBudgetFromSync,
+      onConflict: 'user_id,category_id,month,year',
     );
     totalPushed += budgetRes.pushed;
     totalPulled += budgetRes.pulled;

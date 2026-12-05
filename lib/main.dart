@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/config/supabase_config.dart';
 import 'core/constants/app_colors.dart';
 import 'core/localization/app_strings.dart';
 import 'core/router/app_router.dart';
@@ -31,7 +32,17 @@ Future<void> _processDueRecurringOnStartup() async {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RecurringTransactionService.initializeWorkmanager();
-  final persistedSettings = await AppSettingsStorageService.load();
+  var persistedSettings = await AppSettingsStorageService.load();
+  if (persistedSettings.supabaseUrl.trim().isEmpty &&
+      persistedSettings.supabaseAnonKey.trim().isEmpty &&
+      persistedSettings.session == null) {
+    persistedSettings = persistedSettings.copyWith(
+      supabaseUrl: SupabaseConfig.defaultUrl,
+      supabaseAnonKey: SupabaseConfig.defaultAnonKey,
+      useDemoBackend: false,
+    );
+    await AppSettingsStorageService.save(persistedSettings);
+  }
   await _processDueRecurringOnStartup();
   runApp(
     ProviderScope(

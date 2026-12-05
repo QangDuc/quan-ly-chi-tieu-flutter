@@ -1,8 +1,9 @@
 -- Schema PostgreSQL trên Supabase cho Ứng dụng Quản lý Chi tiêu Cá nhân (Expense Manager)
--- Chạy script này trong SQL Editor của Supabase Dashboard trước khi bật Cloud Sync thật.
+-- Chạy toàn bộ script này trong SQL Editor của Supabase Dashboard trước khi bật Cloud Sync thật.
+-- Sử dụng khóa chính kép (user_id, id) để nhiều tài khoản đồng bộ độc lập không trùng ID dữ liệu mẫu.
 
 create table if not exists public.accounts (
-  id text primary key,
+  id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
   type text not null,
@@ -12,11 +13,12 @@ create table if not exists public.accounts (
   is_archived boolean not null default false,
   created_at timestamptz not null,
   updated_at timestamptz not null,
-  deleted_at timestamptz
+  deleted_at timestamptz,
+  primary key (user_id, id)
 );
 
 create table if not exists public.categories (
-  id text primary key,
+  id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   name text not null,
   type text not null,
@@ -26,16 +28,17 @@ create table if not exists public.categories (
   is_archived boolean not null default false,
   created_at timestamptz not null,
   updated_at timestamptz not null,
-  deleted_at timestamptz
+  deleted_at timestamptz,
+  primary key (user_id, id)
 );
 
 create table if not exists public.recurring_rules (
-  id text primary key,
+  id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   type text not null,
   amount bigint not null,
-  account_id text not null references public.accounts(id),
-  category_id text references public.categories(id),
+  account_id text not null,
+  category_id text,
   note text,
   frequency text not null,
   anchor_day integer not null default 1,
@@ -43,13 +46,16 @@ create table if not exists public.recurring_rules (
   is_active boolean not null default true,
   created_at timestamptz not null,
   updated_at timestamptz not null,
-  deleted_at timestamptz
+  deleted_at timestamptz,
+  primary key (user_id, id),
+  foreign key (user_id, account_id) references public.accounts(user_id, id),
+  foreign key (user_id, category_id) references public.categories(user_id, id)
 );
 
 create table if not exists public.budgets (
-  id text primary key,
+  id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
-  category_id text not null references public.categories(id),
+  category_id text not null,
   amount_limit bigint not null,
   month integer not null,
   year integer not null,
@@ -58,23 +64,28 @@ create table if not exists public.budgets (
   created_at timestamptz not null,
   updated_at timestamptz not null,
   deleted_at timestamptz,
+  primary key (user_id, id),
+  foreign key (user_id, category_id) references public.categories(user_id, id),
   unique (user_id, category_id, month, year)
 );
 
 create table if not exists public.transactions (
-  id text primary key,
+  id text not null,
   user_id uuid not null references auth.users(id) on delete cascade,
   type text not null,
   amount bigint not null,
-  account_id text not null references public.accounts(id),
+  account_id text not null,
   to_account_id text,
-  category_id text references public.categories(id),
+  category_id text,
   transaction_date timestamptz not null,
   note text,
   recurring_rule_id text,
   created_at timestamptz not null,
   updated_at timestamptz not null,
-  deleted_at timestamptz
+  deleted_at timestamptz,
+  primary key (user_id, id),
+  foreign key (user_id, account_id) references public.accounts(user_id, id),
+  foreign key (user_id, category_id) references public.categories(user_id, id)
 );
 
 create index if not exists idx_accounts_user_id on public.accounts (user_id);
@@ -119,4 +130,3 @@ create policy "Users manage own transactions"
   on public.transactions for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
-
