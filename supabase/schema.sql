@@ -130,3 +130,11 @@ create policy "Users manage own transactions"
   on public.transactions for all
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
+
+-- Cấp quyền đọc/ghi cho role authenticated (mọi thao tác vẫn được lọc chặt theo RLS auth.uid() = user_id)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.accounts to authenticated;
+grant select, insert, update, delete on public.categories to authenticated;
+grant select, insert, update, delete on public.recurring_rules to authenticated;
+grant select, insert, update, delete on public.budgets to authenticated;
+grant select, insert, update, delete on public.transactions to authenticated;
